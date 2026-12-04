@@ -106,7 +106,7 @@ for t in "${OUT}"/tests_source/*/*/; do
     for f in "${KIT_FILES[@]}"; do
         [ -f "${t}${f}" ] || continue
         git -C "$REPO" show "${REF}:${KIT_DIR}/${f}" > "${t}${f}" || die "cannot read ${KIT_DIR}/${f} at ${REF}"
-        head -n 1 "${t}${f}" | grep -q '^// achilles-kit: ' || die "${KIT_DIR}/${f} carries no '// achilles-kit: ' marker"
+        [[ "$(head -n 1 "${t}${f}")" == '// achilles-kit: '* ]] || die "${KIT_DIR}/${f} carries no '// achilles-kit: ' marker"
         refreshed=$((refreshed + 1))
     done
 done

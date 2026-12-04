@@ -98,7 +98,7 @@ cmp -s "$OUT/KIT_VERSION" "$REPO/KIT_VERSION" && ok "(d) KIT_VERSION equals the 
 # (e) kit files start with the marker
 miss=""
 while IFS= read -r f; do
-    head -n 1 "$f" | grep -q '^// achilles-kit: ' || miss+="${f#"$OUT"/} "
+    [[ "$(head -n 1 "$f")" == '// achilles-kit: '* ]] || miss+="${f#"$OUT"/} "
 done < <(find "$OUT/tests_source" \( -name 'test_logger*.go' -o -name org_resolver.go \) -type f)
 [ -z "$miss" ] && ok "(e) kit files carry '// achilles-kit: '" || bad "(e) kit marker" "$miss"
 # refreshed: byte-equal to the kit after the rewrites, so the marker line matches
@@ -172,7 +172,7 @@ if [ -z "$single" ]; then bad "(h) found a single-binary sample"; else
         newdir="$(sed -n 's/^Created //p' "${TMP}/new.out" | head -n 1)"
         newid="$(basename "$newdir")"
         if [ -d "$newdir" ] && [ "$newid" != "$single" ] && [ -f "$newdir/${newid}.go" ] \
-            && ! grep -rqi -- "$single" "$newdir" && ! find "$newdir" -iname "*${single}*" | grep -q . \
+            && ! grep -rqi -- "$single" "$newdir" && [ -z "$(find "$newdir" -iname "*${single}*")" ] \
             && grep -q "^NAME: Copy\|^[[:space:]]*NAME: Copy" "$newdir/${newid}.go"; then
             ok "(h) new-test.sh copies a sample under a new UUID"
         else bad "(h) new-test.sh result" "$(cat "${TMP}/new.out")"; fi
@@ -297,8 +297,8 @@ else
             exe="$(dirname "${SIGN}/out/${mrel}")/build/${muuid}/${muuid}.exe"
             stages="$(grep -c '^  signed: .*-T[0-9.]*\.exe$' "${SIGN}/build.out")"
             verify="$( (osslsigncode verify -in "$exe" 2>&1 || true) )"
-            if [ -f "$exe" ] && printf '%s\n' "$verify" | grep -q 'Calculated message digest' \
-                && printf '%s\n' "$verify" | grep -q 'make-template throwaway signing test' \
+            if [ -f "$exe" ] && grep -q 'Calculated message digest' <<< "$verify" \
+                && grep -q 'make-template throwaway signing test' <<< "$verify" \
                 && [ "$stages" -ge 1 ]; then
                 ok "(k) multi-stage sample builds and signs with a self-signed certificate (${stages} stage(s) + orchestrator)"
             else
@@ -341,7 +341,7 @@ fi
 if [ -n "${ACHILLES_CLI:-}" ]; then
     # shellcheck disable=SC2086
     if res="$(cd "$TMP" && $ACHILLES_CLI tests validate "$OUT" 2>&1)"; then
-        echo "$res" | grep -q '2 tests\? checked' && ok "achilles tests validate: 2 tests, no finding" || bad "achilles tests validate output" "$res"
+        grep -q '2 tests\? checked' <<< "$res" && ok "achilles tests validate: 2 tests, no finding" || bad "achilles tests validate output" "$res"
     else bad "achilles tests validate exits 0" "$res"; fi
 else
     echo "  skip achilles tests validate (ACHILLES_CLI not set)"

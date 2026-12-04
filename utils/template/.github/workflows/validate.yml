@@ -116,7 +116,9 @@ jobs:
 
           everything=false
           $range_ok || everything=true
-          if printf '%s\n' "$changed" | grep -Eq '^(preludeorg-libraries/|utils/|tests_source/[^/]+/shared/|\.github/workflows/validate\.yml$)'; then
+          # A here-string, not a pipe: under pipefail, grep -q closing a long
+          # list early would read as "no shared input changed".
+          if grep -Eq '^(preludeorg-libraries/|utils/|tests_source/[^/]+/shared/|\.github/workflows/validate\.yml$)' <<< "$changed"; then
             everything=true
           fi
 
