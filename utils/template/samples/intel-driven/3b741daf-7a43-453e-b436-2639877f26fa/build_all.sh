@@ -127,7 +127,10 @@ sign_binary() {
         exit 1
     fi
     mv -f "$signed" "$binary"
-    if ! osslsigncode verify -in "$binary" 2>&1 | grep -q "Message digest"; then
+    # `osslsigncode verify` exits 1 when the chain does not reach a trusted
+    # root, as with the console's self-signed certificates: under pipefail
+    # that would fail the check. The digest line proves the signature is there.
+    if ! (osslsigncode verify -in "$binary" 2>&1 || true) | grep -q "Calculated message digest"; then
         echo "ERROR: $(basename "$binary") has no signature after signing" >&2
         exit 1
     fi

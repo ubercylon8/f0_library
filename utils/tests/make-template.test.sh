@@ -260,6 +260,57 @@ fi
 badpaths="$(cd "$OUT" && find . -type f | grep -E '\.(pfx|cer|key|p12|b64)$|/(organization|elasticsearch)-registry\.json$|(^|/)build[^/]*/' | grep -v 'build_all.sh' || true)"
 [ -z "$badpaths" ] && ok "(iii) no certificate, registry or build path" || bad "(iii) forbidden paths" "$badpaths"
 
+# (k) the multi-stage sample builds and signs with a self-signed certificate, as
+# the console makes them (osslsigncode verify exits 1 on those: the script must
+# not read that as "no signature"). In a copy of the output, with a throwaway
+# certificate made here. Needs go, openssl and a working osslsigncode.
+multi="$(find "$OUT/tests_source" -mindepth 3 -maxdepth 3 -name build_all.sh -print -quit)"
+if [ -z "$GO" ]; then
+    echo "  skip (k) signed build: go is not installed"
+elif ! command -v openssl >/dev/null 2>&1; then
+    echo "  skip (k) signed build: openssl is not installed"
+elif ! osslsigncode --version >/dev/null 2>&1; then
+    echo "  skip (k) signed build: osslsigncode is missing or does not run"
+elif [ -z "$multi" ]; then
+    bad "(k) found a multi-stage sample (a test with build_all.sh)"
+else
+    SIGN="${TMP}/sign"
+    mkdir -p "$SIGN"
+    cp -R "$OUT" "${SIGN}/out"
+    muuid="$(basename "$(dirname "$multi")")"
+    mrel="${multi#"$OUT"/}"
+    # The console's certificate: self-signed, end-entity, code signing.
+    (umask 077 && openssl rand -hex 16 > "${SIGN}/pass.txt")
+    if openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=make-template throwaway signing test" \
+            -keyout "${SIGN}/key.pem" -out "${SIGN}/cert.pem" \
+            -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=codeSigning' \
+            -addext 'keyUsage=digitalSignature' >"${SIGN}/openssl.out" 2>&1 \
+        && { openssl pkcs12 -export -legacy -inkey "${SIGN}/key.pem" -in "${SIGN}/cert.pem" \
+                -out "${SIGN}/cert.pfx" -passout "file:${SIGN}/pass.txt" >>"${SIGN}/openssl.out" 2>&1 \
+             || openssl pkcs12 -export -inkey "${SIGN}/key.pem" -in "${SIGN}/cert.pem" \
+                -out "${SIGN}/cert.pfx" -passout "file:${SIGN}/pass.txt" >>"${SIGN}/openssl.out" 2>&1; }; then
+        if (cd "${SIGN}/out" && env -u GOROOT PATH="$(dirname "$GO"):${PATH}" \
+                F0_SIGN_CERT_PATH="${SIGN}/cert.pfx" F0_SIGN_CERT_PASS_FILE="${SIGN}/pass.txt" \
+                GOOS=windows GOARCH=amd64 CGO_ENABLED=0 bash "$mrel" </dev/null) >"${SIGN}/build.out" 2>&1; then
+            exe="$(dirname "${SIGN}/out/${mrel}")/build/${muuid}/${muuid}.exe"
+            stages="$(grep -c '^  signed: .*-T[0-9.]*\.exe$' "${SIGN}/build.out")"
+            verify="$( (osslsigncode verify -in "$exe" 2>&1 || true) )"
+            if [ -f "$exe" ] && printf '%s\n' "$verify" | grep -q 'Calculated message digest' \
+                && printf '%s\n' "$verify" | grep -q 'make-template throwaway signing test' \
+                && [ "$stages" -ge 1 ]; then
+                ok "(k) multi-stage sample builds and signs with a self-signed certificate (${stages} stage(s) + orchestrator)"
+            else
+                bad "(k) signed build: no signature on the orchestrator or its stages" "$(tail -n 10 "${SIGN}/build.out")" "$(printf '%s\n' "$verify" | head -n 10)"
+            fi
+        else
+            bad "(k) multi-stage sample builds with a self-signed certificate" "$(tail -n 15 "${SIGN}/build.out")"
+        fi
+    else
+        bad "(k) make a throwaway certificate" "$(tail -n 10 "${SIGN}/openssl.out")"
+    fi
+    rm -rf "$SIGN"
+fi
+
 # (j) fingerprint guard, opt-in (TEMPLATE_FINGERPRINT_GUARD=1): the change under
 # review must touch no input of the test version fingerprints. A change that
 # legitimately does (utils/codesign, a kit update) must not fail every run, so
