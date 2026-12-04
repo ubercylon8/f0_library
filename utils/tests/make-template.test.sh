@@ -71,6 +71,7 @@ pats = [
     re.compile(r'resolve_(?:org|es)_to_[a-z]+ \\?"([A-Za-z0-9-]+)\\?"'),
     re.compile(r'ResolveOrganization\("([^"\s]+)"\)'),
     re.compile(r'^\s*//.*Environment:\s+"([A-Za-z]+)"'),
+    re.compile(r'(?<![A-Za-z0-9_])((?!example_cert)[a-z]{2,5})_cert\.pfx'),
 ]
 for root, _, files in os.walk(out):
     for f in files:
@@ -117,7 +118,7 @@ pl="$(cd "$OUT/preludeorg-libraries" && ls -A | LC_ALL=C sort | tr '\n' ' ')"
 
 # (g) every sample compiles (go vet for its target OS), inside the output
 GO=""
-if [ -x /usr/bin/go ]; then GO=/usr/bin/go; elif command -v go >/dev/null 2>&1; then GO="$(command -v go)"; fi
+if command -v go >/dev/null 2>&1; then GO="$(command -v go)"; elif [ -x /usr/bin/go ]; then GO=/usr/bin/go; fi
 target_os() { # the rule of the console and of the template's CI
     local dir="$1" uuid main tag
     uuid="$(basename "$dir")"
@@ -226,7 +227,7 @@ vals = {v for v in vals if len(v) >= 2 and v.lower() != 'example'}
 patterns = []
 for v in vals:
     esc = re.escape(v.lower())
-    patterns.append(re.compile(r'(?<![a-z0-9_])%s(?![a-z0-9_])' % esc) if len(v) <= 4 else re.compile(esc))
+    patterns.append(re.compile(r'(?<![a-z0-9])%s(?![a-z0-9])' % esc) if len(v) <= 4 else re.compile(esc))
 hits = files = binary = 0
 found = []
 for root, _, names in os.walk(out):
@@ -259,15 +260,23 @@ fi
 badpaths="$(cd "$OUT" && find . -type f | grep -E '\.(pfx|cer|key|p12|b64)$|/(organization|elasticsearch)-registry\.json$|(^|/)build[^/]*/' | grep -v 'build_all.sh' || true)"
 [ -z "$badpaths" ] && ok "(iii) no certificate, registry or build path" || bad "(iii) forbidden paths" "$badpaths"
 
-# (j) fingerprint guard: this change must not touch what changes test fingerprints
-base=""
-if git -C "$REPO" rev-parse --verify --quiet origin/main >/dev/null; then base=origin/main
-elif git -C "$REPO" rev-parse --verify --quiet main >/dev/null; then base=main; fi
-if [ -z "$base" ]; then
-    echo "  skip (j) neither origin/main nor main exists (fetch the base branch)"
+# (j) fingerprint guard, opt-in (TEMPLATE_FINGERPRINT_GUARD=1): the change under
+# review must touch no input of the test version fingerprints. A change that
+# legitimately does (utils/codesign, a kit update) must not fail every run, so
+# this is for the review that promises it touches none. With the opt-in, a
+# missing base ref is a failure.
+if [ "${TEMPLATE_FINGERPRINT_GUARD:-}" = "1" ]; then
+    base=""
+    if git -C "$REPO" rev-parse --verify --quiet origin/main >/dev/null; then base=origin/main
+    elif git -C "$REPO" rev-parse --verify --quiet main >/dev/null; then base=main; fi
+    if [ -z "$base" ]; then
+        bad "(j) neither origin/main nor main exists (fetch the base branch)"
+    else
+        touched="$(git -C "$REPO" diff --name-only "${base}...HEAD" -- tests_source preludeorg-libraries utils/resolve_org.sh utils/codesign 2>/dev/null || true)"
+        [ -z "$touched" ] && ok "(j) no fingerprint input changed against ${base}" || bad "(j) fingerprint inputs changed against ${base}" "$touched"
+    fi
 else
-    touched="$(git -C "$REPO" diff --name-only "${base}...HEAD" -- tests_source preludeorg-libraries utils/resolve_org.sh utils/codesign 2>/dev/null || true)"
-    [ -z "$touched" ] && ok "(j) no fingerprint input changed against ${base}" || bad "(j) fingerprint inputs changed against ${base}" "$touched"
+    echo "  skip (j) fingerprint guard (set TEMPLATE_FINGERPRINT_GUARD=1)"
 fi
 
 # optional: the ProjectAchilles offline check

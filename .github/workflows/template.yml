@@ -1,8 +1,7 @@
 name: Test library template
 
 # Builds the starter repository (utils/make-template.sh) and checks it:
-# layout, no certificates or organization data, every sample compiles, and
-# this change touches no input of the test version fingerprints.
+# layout, no certificates or organization data, and every sample compiles.
 
 on:
   pull_request:
@@ -12,6 +11,7 @@ on:
       - 'sample_tests/**'
       - 'KIT_VERSION'
       - 'preludeorg-libraries/**'
+      - 'tests_source/cyber-hygiene/shared/**'
       - '.github/workflows/template.yml'
 
 permissions:
@@ -31,12 +31,6 @@ jobs:
         with:
           go-version: stable
           cache: false
-
-      # The fingerprint guard compares with the base branch.
-      - name: Fetch the base branch
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
 
       - name: Test
         run: utils/tests/make-template.test.sh

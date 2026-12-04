@@ -42,14 +42,29 @@ fi
 git -C "$REPO" rev-parse --verify --quiet "${REF}^{commit}" >/dev/null || die "unknown git ref '${REF}'"
 if [ -e "$OUT" ] && [ ! -d "$OUT" ]; then die "${OUT} exists and is not a folder"; fi
 if [ -d "$OUT" ] && [ -n "$(ls -A "$OUT")" ]; then die "${OUT} is not empty"; fi
-mkdir -p "$OUT"
-OUT="$(cd "$OUT" && pwd)"
+# Resolve the path (the folder may not exist yet) and refuse one inside the repository.
+OUT_PARENT="$(cd "$(dirname "$OUT")" 2>/dev/null && pwd -P)" || die "the parent folder of ${OUT} does not exist"
+OUT="${OUT_PARENT}/$(basename "$OUT")"
+case "${OUT}/" in
+    "${REPO}/"*) die "the output folder must be outside the repository (${REPO})" ;;
+esac
+CREATED=false
+if [ ! -d "$OUT" ]; then mkdir "$OUT"; CREATED=true; fi
+DONE=false
+cleanup() {
+    if ! $DONE && $CREATED; then rm -rf "$OUT"; fi
+}
+trap cleanup EXIT
 
 CATEGORIES=(cyber-hygiene intel-driven mitre-top10 phase-aligned)
 KIT_FILES=(org_resolver.go test_logger.go test_logger_windows.go test_logger_linux.go test_logger_darwin.go)
 
 # Committed content only: "git archive <ref> <paths>" keeps the modes in git.
 extract() {
+    local p
+    for p in "$@"; do
+        git -C "$REPO" cat-file -e "${REF}:${p}" 2>/dev/null || die "${p} does not exist at ${REF}"
+    done
     git -C "$REPO" archive "$REF" -- "$@" | tar -x -C "$OUT"
 }
 
@@ -126,6 +141,8 @@ rules = [
      re.compile(r'(ResolveOrganization\(")([^"\s]+)("\))'), go_call),
     ('org_resolver.go Environment example', list(kit_files('org_resolver.go')),
      re.compile(r'(Environment:\s+")[A-Za-z]+(")'), r'\1example\2'),
+    ('codesign example certificate names', [os.path.join(out, 'utils/codesign')],
+     re.compile(r'(?<![A-Za-z0-9_])(?!example_cert)[A-Za-z0-9]+_cert\.pfx'), 'example_cert.pfx'),
     ('resolve_es.sh env var hint', [os.path.join(out, 'utils/resolve_es.sh')],
      re.compile(r"(export )[A-Z][A-Z0-9_]+(='your-api-key-here')"), r'\1ES_API_KEY_EXAMPLE\2'),
     ('test_logger.go comment', list(kit_files('test_logger.go')),
@@ -165,5 +182,6 @@ done
 other="$(find "$OUT" \( -type l -o \! \( -type f -o -type d \) \) -print -quit)"
 [ -z "$other" ] || die "the output holds a link or special file: ${other#"$OUT"/}"
 
+DONE=true
 echo "make-template: wrote ${OUT} (from $(git -C "$REPO" rev-parse --short "${REF}^{commit}"))"
 (cd "$OUT" && find . -type f | sed 's|^\./||' | LC_ALL=C sort) | sed 's/^/  /'

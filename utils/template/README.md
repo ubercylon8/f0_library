@@ -52,6 +52,8 @@ A token is sent only over `https://`. The token needs read access to the reposit
 
 The console checks out only `tests_source/`, `preludeorg-libraries/` and `utils/`. Everything else is for you and your CI.
 
+`preludeorg-libraries/go/tests/dropper/` holds Prelude's prebuilt dropper binaries (MIT licensed, built from the `src/` folder there), used by tests that drop files. Endpoint antivirus may flag them on a clone.
+
 ## Add a test
 
 Start from the sample (or any test) that is closest to what you need. With the ProjectAchilles CLI:
