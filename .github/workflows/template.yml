@@ -1,7 +1,8 @@
 name: Test library template
 
 # Builds the starter repository (utils/make-template.sh) and checks it:
-# layout, no certificates or organization data, and every sample compiles.
+# layout, no certificates or organization data, every sample compiles, and
+# the multi-stage sample signs with a self-signed certificate.
 
 on:
   pull_request:
@@ -31,6 +32,11 @@ jobs:
         with:
           go-version: stable
           cache: false
+
+      # For check (k): the multi-stage sample built and signed with a
+      # self-signed certificate, as the console signs it.
+      - name: Install osslsigncode
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends osslsigncode
 
       - name: Test
         run: utils/tests/make-template.test.sh
