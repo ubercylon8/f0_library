@@ -152,7 +152,7 @@ Never write `*/` inside a value: it ends the comment.
 
 ## Target OS
 
-The console builds a test for the OS of the `//go:build` tag of `<uuid>.go`; without one, for the one OS the other `.go` files are tagged for; otherwise (untagged, or tags for several OSes) for its default platform, Windows. The CI workflow uses the same rule.
+The console builds a test for the OS of the `//go:build` tag of `<uuid>.go`; without one, for the one OS the other `.go` files are tagged for; otherwise (untagged, or tags for several OSes) for the console's platform setting, which is Windows unless the console's administrator changed it. An untagged test is therefore not always a Windows test. The CI workflow assumes Windows in that case.
 
 | Platform | `LOG_DIR` | `ARTIFACT_DIR` | Build tag | Binary |
 |----------|-----------|----------------|-----------|--------|
@@ -219,7 +219,7 @@ A multi-stage or bundle test writes `bundle_results.json` into `LOG_DIR`, and Pr
 - `WriteStageBundleResults` maps a stage that ran (0) to 101, keeps 105/126/127 (protected) and 999 (error), and marks stages after the end of the chain `skipped` (exit 0, left out of the score). The overall code it records is 126 when any stage was blocked, 999 when a stage failed and none was blocked, 101 when every stage ran.
 - Cyber-hygiene bundles report configuration checks instead of stages: a compliant control is protected, a non-compliant one unprotected, a check that could not be made is `skipped`.
 
-The agent also passes a folder of its own in `F0_BUNDLE_DIR` and reads `bundle_results.json` there first, then in `LOG_DIR`.
+The agent also passes a folder of its own in `F0_BUNDLE_DIR` and reads `bundle_results.json` there first, then in `LOG_DIR`. It reads the file from the log folder only when it trusts that folder (on Windows, locked to SYSTEM and Administrators); a test that writes elsewhere gets no per-stage results.
 
 ## Embedded files and the version fingerprint
 

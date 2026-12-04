@@ -89,7 +89,7 @@ func main() {
 		Severity:      "low",
 		Techniques:    []string{"T1082", "T1083"},
 		Tactics:       []string{"discovery"},
-		Score:         4.0,
+		Score:         4.5,
 		RubricVersion: "v2.1",
 		Tags:          []string{"sample", "multi-stage", "discovery"},
 	}

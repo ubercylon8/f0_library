@@ -45,7 +45,7 @@ A token is sent only over `https://`. The token needs read access to the reposit
 ├── utils/                         # build helpers: codesign, resolve_org.sh, resolve_es.sh
 ├── signing-certs/                 # your signing certificates (ignored by git, see below)
 ├── scripts/new-test.sh            # start a new test from an existing one
-├── KIT_VERSION                    # version of the test kit this repository carries
+├── KIT_VERSION                    # version of the test kit this repository carries (the console reads it too)
 ├── AGENTS.md                      # the authoring contract
 └── .github/workflows/validate.yml # checks every push and pull request
 ```

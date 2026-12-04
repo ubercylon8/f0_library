@@ -86,6 +86,9 @@ HAS_NAME=false
 if [ ${#ARGS[@]} -eq 3 ]; then
     NAME="${ARGS[2]}"
     HAS_NAME=true
+    # Same as the CLI: surrounding white space is trimmed.
+    NAME="${NAME#"${NAME%%[![:space:]]*}"}"
+    NAME="${NAME%"${NAME##*[![:space:]]}"}"
 fi
 
 if [ -z "$ROOT" ]; then
@@ -103,7 +106,7 @@ $known || die "unknown category '$CATEGORY' (one of: ${CATEGORIES[*]})"
 FROM_LC="$(printf '%s' "$FROM" | tr 'A-F' 'a-f')"
 
 if $HAS_NAME; then
-    [ -n "$NAME" ] || die "the test name is empty"
+    [ -n "$NAME" ] || die "the test name is empty (a blank name is refused)"
     case "$NAME" in
         *$'\n'*|*$'\r'*) die "the test name may not contain a line break" ;;
         *'*/'*) die "the test name may not contain '*/' (it would end the metadata header comment)" ;;
@@ -166,7 +169,7 @@ if [ -e "$TARGET" ] || [ -L "$TARGET" ]; then
 fi
 
 # ---- Rule 3: refuse links and special files, list what is skipped ------------
-special="$(find "$SOURCE_DIR" -mindepth 1 \( -type l -o \! \( -type f -o -type d \) \) -print | head -n 1)"
+special="$(find "$SOURCE_DIR" -mindepth 1 \( -type l -o \! \( -type f -o -type d \) \) -print -quit)"
 [ -z "$special" ] || die "${special#"$SOURCE_DIR"/} is a symbolic link or special file: nothing copied"
 
 # A case-insensitive pattern for the source UUID (hex digits and hyphens only,
@@ -296,5 +299,5 @@ fi
 if command -v achilles >/dev/null 2>&1; then
     achilles tests validate "$TARGET" || true
 else
-    echo "Check it with: achilles tests validate ${TARGET}"
+    echo "Check it with: achilles tests validate \"${TARGET}\""
 fi

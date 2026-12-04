@@ -70,9 +70,12 @@ jobs:
         id: gover
         run: |
           set -euo pipefail
-          version="$(find tests_source -name go.mod -not -path '*/build/*' -print0 2>/dev/null \
-            | xargs -0 -r sed -n 's/^go[[:space:]]\{1,\}\([0-9][0-9.]*\)[[:space:]]*$/\1/p' \
-            | sort -V | tail -n 1)"
+          version=""
+          if [ -d tests_source ]; then
+            version="$(find tests_source -name go.mod -not -path '*/build/*' -print0 2>/dev/null \
+              | xargs -0 -r sed -n 's/^go[[:space:]]\{1,\}\([0-9][0-9.]*\)[[:space:]]*$/\1/p' \
+              | sort -V | tail -n 1)"
+          fi
           echo "version=${version:-stable}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
