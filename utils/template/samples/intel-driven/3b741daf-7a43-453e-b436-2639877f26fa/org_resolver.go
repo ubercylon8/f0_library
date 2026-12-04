@@ -258,7 +258,7 @@ func GetCertificatePathForOrg(orgIdentifier string) string {
 // 	fmt.Printf("UUID: %s, Short: %s, Full: %s\n", orgInfo.UUID, orgInfo.ShortName, orgInfo.FullName)
 //
 // 	// Example 2: Resolve by UUID
-// 	orgInfo2 := ResolveOrganization("09b59276-9efb-4d3d-bbdd-4b4663ef0c42")
+// 	orgInfo2 := ResolveOrganization("00000000-0000-4000-8000-000000000000")
 // 	fmt.Printf("UUID: %s, Short: %s, Full: %s\n", orgInfo2.UUID, orgInfo2.ShortName, orgInfo2.FullName)
 //
 // 	// Example 3: Use default (empty string)
