@@ -17,12 +17,15 @@
 #      tests_source/, no category folder) is refused;
 #   2. the new UUID is random; tests_source/<category>/<new-uuid> must not exist;
 #   3. only regular files and folders are copied; a symbolic link (or any other
-#      special file) anywhere in the source stops the command before anything
-#      is written; build outputs are skipped and listed: a file named
+#      special file) anywhere in the source, a skipped build/ folder included,
+#      stops the command before anything is written; build outputs are skipped
+#      and listed: a file named
 #      <from-uuid> or <from-uuid>.exe, any build/ folder, any file with a NUL
 #      byte in its first 8 KB;
 #   4. every path segment and every file's text has <from-uuid> (any case)
-#      replaced by the new UUID; a name may not contain a line break or "*/";
+#      replaced by the new UUID; a name may not contain a line break or "*/"
+#      (checked before surrounding white space is trimmed); the NAME: label
+#      keeps its spelling and spacing, only its value is replaced;
 #   5. tests_source/ and tests_source/<category> must be real folders when they
 #      exist (a link or a file is refused before anything is written; a missing
 #      category folder is created); the copy is written to a temporary
@@ -86,9 +89,6 @@ HAS_NAME=false
 if [ ${#ARGS[@]} -eq 3 ]; then
     NAME="${ARGS[2]}"
     HAS_NAME=true
-    # Same as the CLI: surrounding white space is trimmed.
-    NAME="${NAME#"${NAME%%[![:space:]]*}"}"
-    NAME="${NAME%"${NAME##*[![:space:]]}"}"
 fi
 
 if [ -z "$ROOT" ]; then
@@ -106,11 +106,16 @@ $known || die "unknown category '$CATEGORY' (one of: ${CATEGORIES[*]})"
 FROM_LC="$(printf '%s' "$FROM" | tr 'A-F' 'a-f')"
 
 if $HAS_NAME; then
-    [ -n "$NAME" ] || die "the test name is empty (a blank name is refused)"
+    # Same as the CLI: a line break or "*/" is refused as given (before the
+    # trim, so "Name<newline>" is refused too), then surrounding white space
+    # is trimmed and a blank name is refused.
     case "$NAME" in
         *$'\n'*|*$'\r'*) die "the test name may not contain a line break" ;;
         *'*/'*) die "the test name may not contain '*/' (it would end the metadata header comment)" ;;
     esac
+    NAME="${NAME#"${NAME%%[![:space:]]*}"}"
+    NAME="${NAME%"${NAME##*[![:space:]]}"}"
+    [ -n "$NAME" ] || die "the test name is empty (a blank name is refused)"
 fi
 
 SOURCE_ROOT="${ROOT}/tests_source"
@@ -251,9 +256,10 @@ if $HAS_NAME; then
             {
                 line = $0
                 if (state == 0 && index(line, "/*") > 0) state = 1
-                if (state == 1 && !done && match(line, /^[ \t]*[Nn][Aa][Mm][Ee]:/)) {
-                    indent = line; sub(/[^ \t].*$/, "", indent)
-                    line = indent "NAME: " name
+                # Keep the label as written (indent, case, spacing after the
+                # colon) and replace only the value, as the CLI does.
+                if (state == 1 && !done && match(line, /^[ \t]*[Nn][Aa][Mm][Ee]:[ \t]*/)) {
+                    line = substr(line, 1, RLENGTH) name
                     done = 1
                 }
                 if (state == 1 && index($0, "*/") > 0) state = 2
