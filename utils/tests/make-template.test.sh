@@ -323,8 +323,13 @@ if [ "${TEMPLATE_FINGERPRINT_GUARD:-}" = "1" ]; then
     if [ -z "$base" ]; then
         bad "(j) neither origin/main nor main exists (fetch the base branch)"
     else
-        touched="$(git -C "$REPO" diff --name-only "${base}...HEAD" -- tests_source preludeorg-libraries utils/resolve_org.sh utils/codesign 2>/dev/null || true)"
-        [ -z "$touched" ] && ok "(j) no fingerprint input changed against ${base}" || bad "(j) fingerprint inputs changed against ${base}" "$touched"
+        # A git error (no merge base in a shallow clone, ...) fails the check:
+        # empty output from a failed diff would read as "no change".
+        if touched="$(git -C "$REPO" diff --name-only "${base}...HEAD" -- tests_source preludeorg-libraries utils/resolve_org.sh utils/codesign 2>"${TMP}/guard.err")"; then
+            [ -z "$touched" ] && ok "(j) no fingerprint input changed against ${base}" || bad "(j) fingerprint inputs changed against ${base}" "$touched"
+        else
+            bad "(j) git diff against ${base} failed (fetch the full history)" "$(head -n 5 "${TMP}/guard.err")"
+        fi
     fi
 else
     echo "  skip (j) fingerprint guard (set TEMPLATE_FINGERPRINT_GUARD=1)"
