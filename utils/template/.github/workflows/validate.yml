@@ -167,17 +167,33 @@ jobs:
               ok=false
             elif [ -f "$dir/build_all.sh" ]; then
               echo "build_all.sh, GOOS=$primary, unsigned"
+              # </dev/null: the loop reads the test list from stdin.
               env -u F0_SIGN_CERT_PATH -u F0_SIGN_CERT_PASS_FILE \
-                GOOS="$primary" GOARCH=amd64 CGO_ENABLED=0 bash "$dir/build_all.sh" || ok=false
+                GOOS="$primary" GOARCH=amd64 CGO_ENABLED=0 bash "$dir/build_all.sh" </dev/null || ok=false
             else
               ( cd "$dir" || exit 1
+                # A file the test embeds but the repository does not hold (a
+                # binary uploaded in the console, git-ignored) gets an empty
+                # placeholder for the compile, removed afterwards.
+                placeholders=()
+                trap 'rm -f ${placeholders[@]+"${placeholders[@]}"}' EXIT
+                while IFS= read -r pat; do
+                  case "$pat" in
+                    ''|/*|*..*|*'*'*|*'?'*|*'['*|*'"'*|*'`'*) continue ;;
+                  esac
+                  [ -e "$pat" ] && continue
+                  [ -d "$(dirname "$pat")" ] || continue
+                  : > "$pat" || exit 1
+                  placeholders+=("$pat")
+                  echo "::notice::$dir: //go:embed $pat is not in the repository (a file uploaded in the console?): compiled with an empty placeholder"
+                done < <(sed -n -E 's#^[[:space:]]*//go:embed[[:space:]]+##p' ./*.go | tr -s ' \t\r' '\n\n\n')
                 [ -f go.mod ] || go mod init testbuild || exit 1
                 go mod tidy || exit 1
                 for os in $all_os; do
                   echo "go vet + go build, GOOS=$os"
                   GOOS="$os" GOARCH=amd64 CGO_ENABLED=0 go vet . || exit 1
                   GOOS="$os" GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null . || exit 1
-                done ) || ok=false
+                done ) </dev/null || ok=false
             fi
             echo "::endgroup::"
             if ! $ok; then
