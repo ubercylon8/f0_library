@@ -8,7 +8,7 @@ A test is a Go program mapped to MITRE ATT&CK. ProjectAchilles syncs this reposi
 
 1. **Sync.** The console checks out `tests_source/`, `preludeorg-libraries/` and `utils/` (nothing else) and lists every folder `tests_source/<category>/<uuid>/`. Categories: `cyber-hygiene`, `intel-driven`, `mitre-top10`, `phase-aligned`.
 2. **Build.** With a `build_all.sh` in the test folder, the console runs it; otherwise it runs `go mod tidy` and `go build .` in the folder, for the target OS (see [Target OS](#target-os)). Windows binaries are signed with the console's active certificate.
-3. **Run.** The agent downloads the binary and starts it as SYSTEM (Windows) or root (Linux, macOS), with a time limit. Before and after each run it empties the top level of the log folder (`C:\F0`, `/tmp/F0`) and the decoy artifact folder, keeping `test_execution_log.json`, `test_execution_log.txt` and `bundle_results.json`.
+3. **Run.** The agent downloads the binary and starts it as SYSTEM (Windows) or root (Linux, macOS), with a time limit. Before and after every run the agent empties the top level of the log folder (`C:\F0`, `/tmp/F0`) and of the decoy folder (`ARTIFACT_DIR`). In the log folder it keeps its own files and undo files (a name containing `cleanup`, `restore`, `backup` or `state`, in any case) and, after the run only, `test_execution_log.json`, `test_execution_log.txt` and `bundle_results.json`. Nothing is kept in the decoy folder.
 4. **Score.** The exit code becomes the result. When the run left a valid `bundle_results.json`, each control or stage in it becomes a result of its own.
 
 ## Rules (never break these)
@@ -22,7 +22,7 @@ A test is a Go program mapped to MITRE ATT&CK. ProjectAchilles syncs this reposi
 7. Put the metadata header at the top of `<uuid>.go` (see [Metadata header](#metadata-header)).
 8. Decide the exit code from what happened. Never hardcode a "protected" result, never default to one (see [Exit codes](#exit-codes)).
 9. Map every test and every stage to real MITRE ATT&CK technique IDs.
-10. Be safe: touch nothing outside the two folders unless the technique requires it, undo every change, clean up on every exit path (including a panic and a timeout), and never do real damage. A test simulates an adversary; it is not one.
+10. Be safe: touch nothing outside the two folders unless the technique requires it, undo every change, clean up on every exit path (including a panic and a timeout), and never do real damage. A test simulates an adversary; it is not one. A file that undoes a change later must sit in `LOG_DIR` with `cleanup`, `restore`, `backup` or `state` in its name: before and after every run the agent deletes everything else at the top of `LOG_DIR` and everything in `ARTIFACT_DIR`.
 
 Do not name a Go type `Stage`: the logger declares one.
 
@@ -208,7 +208,17 @@ The console runs `bash tests_source/<category>/<uuid>/build_all.sh` from the rep
 - an allowlisted environment only (`PATH`, `HOME`, the Go variables, proxy and CA settings, ...): the backend's secrets are not in it. An administrator can add names with `BUILD_ENV_PASSTHROUGH`. It is not a sandbox: the script runs as the backend's user;
 - five minutes per build step.
 
-The script must find its files from its own location (`SCRIPT_DIR`), leave the final binary at `build/<uuid>/<uuid>[.exe]` inside the test folder, sign every stage **before** embedding it, stop the build when signing is configured and fails (never embed an unsigned stage into a signed orchestrator), build unsigned with a warning when no signing is configured (CI does that), gzip stages (no packers), and remove its temporary files. Never commit build outputs (`*.exe`, `*.exe.gz`, `build/`).
+The script must find its files from its own location, with this form (the samples use it):
+
+```bash
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEST_DIR="${SCRIPT_DIR}"
+PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"   # tests_source/<category>/<uuid>/
+```
+
+Never the older `TEST_DIR="tests_source/${TEST_UUID}"` form: the console rewrites it for a test in a category folder, but your CI and a local run do not, so the same script builds in one place and fails in the other.
+
+The script must also leave the final binary at `build/<uuid>/<uuid>[.exe]` inside the test folder, sign every stage **before** embedding it, stop the build when signing is configured and fails (never embed an unsigned stage into a signed orchestrator), build unsigned with a warning when no signing is configured (CI does that), gzip stages (no packers), and remove its temporary files. Never commit build outputs (`*.exe`, `*.exe.gz`, `build/`).
 
 ### bundle_results.json
 
@@ -219,7 +229,7 @@ A multi-stage or bundle test writes `bundle_results.json` into `LOG_DIR`, and Pr
 - `WriteStageBundleResults` maps a stage that ran (0) to 101, keeps 105/126/127 (protected) and 999 (error), and marks stages after the end of the chain `skipped` (exit 0, left out of the score). The overall code it records is 126 when any stage was blocked, 999 when a stage failed and none was blocked, 101 when every stage ran.
 - Cyber-hygiene bundles report configuration checks instead of stages: a compliant control is protected, a non-compliant one unprotected, a check that could not be made is `skipped`.
 
-The agent also passes a folder of its own in `F0_BUNDLE_DIR` and reads `bundle_results.json` there first, then in `LOG_DIR`. It reads the file from the log folder only when it trusts that folder (on Windows, locked to SYSTEM and Administrators); a test that writes elsewhere gets no per-stage results.
+The agent also passes a folder of its own in `F0_BUNDLE_DIR` and reads `bundle_results.json` there first, then in `LOG_DIR`. It reads the file from the log folder only from a real folder (not a link) that, on Linux and macOS, is owned by root or the agent and not writable by group or others; on Windows the folder is only checked to be a real folder. The file must be a regular file of at most 16 MiB. A test that writes elsewhere gets no per-stage results.
 
 ## Embedded files and the version fingerprint
 
@@ -241,7 +251,7 @@ The agent downloads the binary within a time budget (5 minutes by default). Keep
 ## Before you commit
 
 1. `achilles tests validate .` reports nothing.
-2. The test builds for its target OS (`go build .` or `./build_all.sh`) and `go vet` is clean.
+2. The test builds for its target OS: single-binary: `go vet .` is clean and `go build .` works; multi-stage: `./build_all.sh` works (`go vet .` does not apply to a folder of several programs).
 3. It ran on a test endpoint, and you read `test_execution_log.json` and the exit code: does the code say what really happened?
 4. README, info card and score agree; the info card explains the score and every stage.
 5. No certificate, password, token, internal host name or build output is staged (`git status`).
