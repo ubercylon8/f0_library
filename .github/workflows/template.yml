@@ -1,0 +1,42 @@
+name: Test library template
+
+# Builds the starter repository (utils/make-template.sh) and checks it:
+# layout, no certificates or organization data, every sample compiles, and
+# this change touches no input of the test version fingerprints.
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'utils/**'
+      - 'sample_tests/**'
+      - 'KIT_VERSION'
+      - 'preludeorg-libraries/**'
+      - '.github/workflows/template.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  template:
+    name: Generate and check the template
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # Version 5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache: false
+
+      # The fingerprint guard compares with the base branch.
+      - name: Fetch the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+
+      - name: Test
+        run: utils/tests/make-template.test.sh
