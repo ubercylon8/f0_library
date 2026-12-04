@@ -189,8 +189,10 @@ fi
 
 # --achilles-ref and --ref
 OUT2="${TMP}/out2"
-if "$GEN" "$OUT2" --achilles-ref v9.9.9 >/dev/null 2>&1 && grep -qE '^[[:space:]]*ACHILLES_REF:[[:space:]]*v9\.9\.9[[:space:]]*$' "$OUT2/.github/workflows/validate.yml"; then
+if "$GEN" "$OUT2" --achilles-ref v9.9.9 >"${TMP}/gen2.out" 2>&1 && grep -qE '^[[:space:]]*ACHILLES_REF:[[:space:]]*v9\.9\.9[[:space:]]*$' "$OUT2/.github/workflows/validate.yml"; then
     ok "--achilles-ref is written to validate.yml"; else bad "--achilles-ref is written to validate.yml"; fi
+grep -q 'warning: --achilles-ref not given' "${TMP}/gen.out" && ! grep -q 'warning: --achilles-ref' "${TMP}/gen2.out" \
+    && ok "a run without --achilles-ref warns, one with it does not" || bad "--achilles-ref warning" "$(grep -h warning "${TMP}/gen.out" "${TMP}/gen2.out")"
 check "--ref HEAD gives the same files" diff -r -x validate.yml "$OUT" "$OUT2"
 "$GEN" "${TMP}/out3" --achilles-ref 'x;y' >/dev/null 2>&1 && bad "--achilles-ref rejects odd values" || ok "--achilles-ref rejects odd values"
 "$GEN" "${TMP}/out4" --ref no-such-ref >/dev/null 2>&1 && bad "unknown --ref is refused" || ok "unknown --ref is refused"

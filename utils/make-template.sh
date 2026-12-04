@@ -8,7 +8,9 @@
 #   --ref            the f0_library commit to read (default HEAD)
 #   --achilles-ref   the ProjectAchilles tag the template's CI checks tests
 #                    against (written to ACHILLES_REF in validate.yml; default:
-#                    the value in utils/template/.github/workflows/validate.yml)
+#                    the value in utils/template/.github/workflows/validate.yml,
+#                    with a warning). Never below v2.13.0, the first release
+#                    whose CLI has the `tests` commands.
 #
 # Only committed content is read (git archive / git show at --ref), never the
 # working tree: signing-certs/ holds real certificates and registries locally.
@@ -20,7 +22,9 @@ set -euo pipefail
 
 die() { echo "make-template: $*" >&2; exit 1; }
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Physical path (pwd -P), as the output folder's is: the "outside the
+# repository" check compares the two.
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 OUT=""
 REF="HEAD"
 ACHILLES_REF=""
@@ -29,7 +33,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --ref)          [ $# -ge 2 ] || die "--ref needs a value";          REF="$2"; shift 2 ;;
         --achilles-ref) [ $# -ge 2 ] || die "--achilles-ref needs a value"; ACHILLES_REF="$2"; shift 2 ;;
-        -h|--help)      sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)      sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*)             die "unknown option: $1" ;;
         *)              [ -z "$OUT" ] || die "only one output folder"; OUT="$1"; shift ;;
     esac
@@ -167,10 +171,13 @@ sys.exit(1 if failed else 0)
 PY
 
 # ---- --achilles-ref ------------------------------------------------------------
+WF="${OUT}/.github/workflows/validate.yml"
+grep -qE '^[[:space:]]*ACHILLES_REF:' "$WF" || die "no ACHILLES_REF line in validate.yml"
 if [ -n "$ACHILLES_REF" ]; then
-    WF="${OUT}/.github/workflows/validate.yml"
-    grep -qE '^[[:space:]]*ACHILLES_REF:' "$WF" || die "no ACHILLES_REF line in validate.yml"
     sed -i -E "s|^([[:space:]]*ACHILLES_REF:[[:space:]]*).*\$|\1${ACHILLES_REF}|" "$WF"
+else
+    default_ref="$(sed -n -E 's/^[[:space:]]*ACHILLES_REF:[[:space:]]*([^[:space:]#]*).*$/\1/p' "$WF" | head -n 1)"
+    echo "make-template: warning: --achilles-ref not given: validate.yml keeps ACHILLES_REF ${default_ref}; pass the release you run (never below v2.13.0)" >&2
 fi
 
 # ---- empty category folders keep a .gitkeep -----------------------------------
