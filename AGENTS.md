@@ -14,6 +14,7 @@ When the user asks to build/create/author a security test, attack simulation, or
 2. Read `CLAUDE.md` — mandatory development rules (bug prevention 1–8, Schema v2.0, metadata header contract, binary size budget). Kimi Code does NOT auto-load CLAUDE.md; read it on demand.
 3. Phase skills are in `.claude/skills/sectest-*.md` — read each skill file when entering its phase.
 4. Phase-2 sub-agent definitions are in `.claude/agents/sectest-documentation.md`, `sectest-detection-rules.md`, `sectest-defense-guidance.md`, `kill-chain-diagram-builder.md` — dispatch as parallel background subagents using the context-payload template from sectest-builder.md.
+5. Copying the shared logger (`test_logger*.go`) or org resolver (`org_resolver.go`) into a test: copy them unchanged from `sample_tests/multistage_template/` and keep their first line `// achilles-kit: <n>`; see CLAUDE.md "Kit Version".
 
 ## Settled operating defaults (agreed with user 2026-10-01)
 

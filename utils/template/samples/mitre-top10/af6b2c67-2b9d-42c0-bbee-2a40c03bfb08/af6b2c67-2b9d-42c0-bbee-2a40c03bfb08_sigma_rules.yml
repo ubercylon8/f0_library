@@ -1,0 +1,26 @@
+# Sigma rule for the sample test af6b2c67-2b9d-42c0-bbee-2a40c03bfb08
+# MITRE ATT&CK: T1074.001
+---
+title: Sample Staging File Written To The Test Artifact Folder
+id: 5d0f1f43-7a52-4a43-9a1e-6c7f0b2e9c11
+status: experimental
+description: >
+    Detects the file the sample test af6b2c67-2b9d-42c0-bbee-2a40c03bfb08 writes
+    into its artifact folder. An example of the detection file each test carries.
+references:
+    - https://attack.mitre.org/techniques/T1074/001/
+author: example-org
+date: 2026-12-04
+tags:
+    - attack.collection
+    - attack.t1074.001
+logsource:
+    category: file_event
+    product: windows
+detection:
+    selection:
+        TargetFilename|endswith: '\fortika-test\sample-staged-data.txt'
+    condition: selection
+falsepositives:
+    - None expected outside test runs
+level: low
