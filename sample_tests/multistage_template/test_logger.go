@@ -1,3 +1,5 @@
+// achilles-kit: 1
+
 // test_logger.go - F0RT1KA Test Results Schema v2.0 Compliant Logger
 // Provides comprehensive structured logging conforming to test-results-schema-v2.0.json
 // Supports both standard and multi-stage test architectures

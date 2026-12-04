@@ -252,6 +252,10 @@ utils/                        # Build and signing utilities
 
 **Identity-tenant tests** require environment variables: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` pointing to a service principal with read-only Graph API permissions (Policy.Read.All, Directory.Read.All, RoleManagement.Read.All, AuditLog.Read.All, Application.Read.All).
 
+## Kit Version
+
+`KIT_VERSION` (repository root, one positive integer) is the version of the shared test kit: the logger (`test_logger*.go`), the organization resolver (`org_resolver.go`) and the results protocol that `sample_tests/multistage_template/` carries and tests copy. Each of those kit files begins with the marker line `// achilles-kit: <n>` (alone on line 1, followed by a blank line). ProjectAchilles compares a test's markers with `KIT_VERSION` to tell whether the test carries an older kit. When the logger, org resolver or results protocol changes in a way a test must follow, bump `KIT_VERSION` and every marker (template and `sample_tests/org_resolver.go`) together. Do not edit the kit files under `tests_source/` for this: they are version-fingerprint inputs of existing tests.
+
 ## Bundle Results Protocol (Cyber-Hygiene Bundles)
 
 Cyber-hygiene bundle tests write `c:\F0\bundle_results.json` for per-control granularity — each security control becomes an independent Elasticsearch document. Multi-stage intel-driven tests can also use `WriteStageBundleResults()` for per-stage ES fan-out.

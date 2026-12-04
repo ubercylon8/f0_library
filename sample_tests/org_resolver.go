@@ -1,3 +1,5 @@
+// achilles-kit: 1
+
 package main
 
 // Organization Registry Helper for F0RT1KA Tests
