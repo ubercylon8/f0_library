@@ -1,0 +1,42 @@
+name: Test library template
+
+# Builds the starter repository (utils/make-template.sh) and checks it:
+# layout, no certificates or organization data, every sample compiles, and
+# the multi-stage sample signs with a self-signed certificate.
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'utils/**'
+      - 'sample_tests/**'
+      - 'KIT_VERSION'
+      - 'preludeorg-libraries/**'
+      - 'tests_source/cyber-hygiene/shared/**'
+      - '.github/workflows/template.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  template:
+    name: Generate and check the template
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache: false
+
+      # For check (k): the multi-stage sample built and signed with a
+      # self-signed certificate, as the console signs it.
+      - name: Install osslsigncode
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends osslsigncode
+
+      - name: Test
+        run: utils/tests/make-template.test.sh

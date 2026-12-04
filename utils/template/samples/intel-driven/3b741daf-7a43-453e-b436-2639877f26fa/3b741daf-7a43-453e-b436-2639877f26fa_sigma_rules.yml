@@ -1,0 +1,29 @@
+# Sigma rule for the sample test 3b741daf-7a43-453e-b436-2639877f26fa
+# MITRE ATT&CK: T1082, T1083
+---
+title: Sample Stage Binary Started From The Test Folder
+id: 8c2e6a19-4f0b-4d7e-b1a3-2e9d5c7f4a60
+status: experimental
+description: >
+    Detects the stage binaries of the sample test 3b741daf-7a43-453e-b436-2639877f26fa
+    being started from C:\F0. An example of the detection file each test carries.
+references:
+    - https://attack.mitre.org/techniques/T1082/
+    - https://attack.mitre.org/techniques/T1083/
+author: example-org
+date: 2026-12-04
+tags:
+    - attack.discovery
+    - attack.t1082
+    - attack.t1083
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|startswith: 'C:\F0\3b741daf-7a43-453e-b436-2639877f26fa-T'
+        Image|endswith: '.exe'
+    condition: selection
+falsepositives:
+    - None expected outside test runs
+level: low

@@ -1,3 +1,5 @@
+// achilles-kit: 1
+
 //go:build windows
 // +build windows
 

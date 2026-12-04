@@ -1,0 +1,17 @@
+# Signing material never goes into git: keep only the example registry.
+signing-certs/*
+!signing-certs/organization-registry.example.json
+
+# Build outputs
+*.exe
+*.exe.gz
+*.signed
+/build/
+tests_source/**/build/
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

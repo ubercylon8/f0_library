@@ -1,0 +1,210 @@
+# Checks every push and pull request the way ProjectAchilles reads this
+# repository:
+#   validate  runs `achilles tests validate` from the ProjectAchilles release
+#             named by ACHILLES_REF: the same rules the console applies when it
+#             syncs the library (layout, metadata header, README, kit version,
+#             embedded files). A library with no test yet passes.
+#   compile   builds every test folder the push or pull request changed (all
+#             of them when the change cannot be computed, or when a shared
+#             input changed: preludeorg-libraries/, utils/, a category's
+#             shared/ folder) for its target OS, without signing: a test with
+#             build_all.sh runs that script, any other test is vetted and
+#             built with `go build .`, as the console does.
+#
+# Target OS, as the console decides it: the //go:build tag of <uuid>.go, else
+# the one OS the other .go files are tagged for, else Windows.
+
+name: Validate tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # The ProjectAchilles release whose rules apply: the release your console
+  # runs. Move it forward when you upgrade the console. Never below v2.13.0,
+  # the first release whose CLI has the `tests` commands.
+  ACHILLES_REF: v2.13.0
+
+jobs:
+  validate:
+    name: Achilles contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out ProjectAchilles ${{ env.ACHILLES_REF }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: projectachilles/ProjectAchilles
+          ref: ${{ env.ACHILLES_REF }}
+          path: .achilles
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.14
+
+      - name: Install the CLI
+        working-directory: .achilles/cli
+        run: bun install --frozen-lockfile
+
+      - name: achilles tests validate
+        working-directory: .achilles/cli
+        run: bun run bin/achilles.ts tests validate "$GITHUB_WORKSPACE"
+
+  compile:
+    name: Compile changed tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Go version from the tests' go.mod files
+        id: gover
+        run: |
+          set -euo pipefail
+          version=""
+          if [ -d tests_source ]; then
+            version="$(find tests_source -name go.mod -not -path '*/build/*' -print0 2>/dev/null \
+              | xargs -0 -r sed -n 's/^go[[:space:]]\{1,\}\([0-9][0-9.]*\)[[:space:]]*$/\1/p' \
+              | sort -V | tail -n 1)"
+          fi
+          echo "version=${version:-stable}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ steps.gover.outputs.version }}
+          cache: false
+
+      - name: Compile
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -uo pipefail
+          categories="cyber-hygiene intel-driven mitre-top10 phase-aligned"
+          uuid_re='^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$'
+
+          all_tests() {
+            local c d
+            for c in $categories; do
+              [ -d "tests_source/$c" ] && [ ! -L "tests_source/$c" ] || continue
+              for d in "tests_source/$c"/*; do
+                [ -d "$d" ] && [ ! -L "$d" ] || continue
+                [[ "$(basename "$d")" =~ $uuid_re ]] && echo "$d"
+              done
+            done
+          }
+
+          changed=""
+          range_ok=false
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE" ]; then
+            changed="$(git diff --name-only "$PR_BASE"...HEAD)" && range_ok=true
+          elif [ -n "$PUSH_BEFORE" ] && ! [[ "$PUSH_BEFORE" =~ ^0+$ ]] \
+               && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            changed="$(git diff --name-only "$PUSH_BEFORE" HEAD)" && range_ok=true
+          fi
+
+          everything=false
+          $range_ok || everything=true
+          # A here-string, not a pipe: under pipefail, grep -q closing a long
+          # list early would read as "no shared input changed".
+          if grep -Eq '^(preludeorg-libraries/|utils/|tests_source/[^/]+/shared/|\.github/workflows/validate\.yml$)' <<< "$changed"; then
+            everything=true
+          fi
+
+          if $everything; then
+            tests="$(all_tests)"
+          else
+            tests="$(printf '%s\n' "$changed" | sed -n 's|^\(tests_source/[^/]*/[^/]*\)/.*|\1|p' | sort -u \
+              | while read -r d; do
+                  c="$(basename "$(dirname "$d")")"
+                  [[ " $categories " == *" $c "* ]] || continue
+                  [[ "$(basename "$d")" =~ $uuid_re ]] || continue
+                  [ -d "$d" ] && [ ! -L "$d" ] && echo "$d"
+                done)"
+          fi
+
+          if [ -z "$tests" ]; then
+            echo "No test folder to compile."
+            exit 0
+          fi
+
+          tag_os() {  # first OS named by a build tag in the first 20 lines
+            head -n 20 "$1" | sed -n -E 's#^[[:space:]]*//(go:build|[[:space:]]*\+build)[[:space:]]+(windows|linux|darwin)\b.*#\2#p' | head -n 1
+          }
+
+          failed=()
+          while read -r dir; do
+            [ -n "$dir" ] || continue
+            uuid="$(basename "$dir")"
+            echo "::group::$dir"
+            main_os=""
+            [ -f "$dir/$uuid.go" ] && main_os="$(tag_os "$dir/$uuid.go")"
+            other_os="$(for f in "$dir"/*.go; do
+                          [ -f "$f" ] && [ "$f" != "$dir/$uuid.go" ] && tag_os "$f"
+                        done | sort -u)"
+            if [ -n "$main_os" ]; then
+              primary="$main_os"
+            elif [ "$(printf '%s\n' "$other_os" | grep -c .)" -eq 1 ]; then
+              primary="$other_os"
+            else
+              primary="windows"
+            fi
+            all_os="$(printf '%s\n%s\n' "$main_os" "$other_os" | grep . | sort -u)"
+            [ -n "$all_os" ] || all_os="windows"
+
+            ok=true
+            if ! ls "$dir"/*.go >/dev/null 2>&1; then
+              echo "::error::$dir has no Go source file"
+              ok=false
+            elif [ -f "$dir/build_all.sh" ]; then
+              echo "build_all.sh, GOOS=$primary, unsigned"
+              # </dev/null: the loop reads the test list from stdin.
+              env -u F0_SIGN_CERT_PATH -u F0_SIGN_CERT_PASS_FILE \
+                GOOS="$primary" GOARCH=amd64 CGO_ENABLED=0 bash "$dir/build_all.sh" </dev/null || ok=false
+            else
+              ( cd "$dir" || exit 1
+                # A file the test embeds but the repository does not hold (a
+                # binary uploaded in the console, git-ignored) gets an empty
+                # placeholder for the compile, removed afterwards.
+                placeholders=()
+                trap 'rm -f ${placeholders[@]+"${placeholders[@]}"}' EXIT
+                while IFS= read -r pat; do
+                  case "$pat" in
+                    ''|/*|*..*|*'*'*|*'?'*|*'['*|*'"'*|*'`'*) continue ;;
+                  esac
+                  [ -e "$pat" ] && continue
+                  [ -d "$(dirname "$pat")" ] || continue
+                  : > "$pat" || exit 1
+                  placeholders+=("$pat")
+                  echo "::notice::$dir: //go:embed $pat is not in the repository (a file uploaded in the console?): compiled with an empty placeholder"
+                done < <(sed -n -E 's#^[[:space:]]*//go:embed[[:space:]]+##p' ./*.go | tr -s ' \t\r' '\n\n\n')
+                [ -f go.mod ] || go mod init testbuild || exit 1
+                go mod tidy || exit 1
+                for os in $all_os; do
+                  echo "go vet + go build, GOOS=$os"
+                  GOOS="$os" GOARCH=amd64 CGO_ENABLED=0 go vet . || exit 1
+                  GOOS="$os" GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null . || exit 1
+                done ) </dev/null || ok=false
+            fi
+            echo "::endgroup::"
+            if ! $ok; then
+              echo "::error::$dir does not compile"
+              failed+=("$dir")
+            fi
+          done <<< "$tests"
+
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "Failed: ${failed[*]}"
+            exit 1
+          fi

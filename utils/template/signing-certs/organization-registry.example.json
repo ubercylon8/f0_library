@@ -1,0 +1,16 @@
+{
+  "version": "1.0",
+  "description": "Organization registry: maps an organization to its UUID and its code-signing certificate. Copy this file to organization-registry.json (ignored by git) and edit it.",
+  "defaultOrganization": "example",
+  "autoDetectSingleOrg": true,
+  "organizations": [
+    {
+      "shortName": "example",
+      "fullName": "Example Organization",
+      "uuid": "00000000-0000-4000-8000-000000000000",
+      "certificateFile": "example-code-signing.pfx",
+      "enabled": true,
+      "default": true
+    }
+  ]
+}

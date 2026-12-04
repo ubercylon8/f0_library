@@ -1,3 +1,5 @@
+// achilles-kit: 1
+
 // test_logger.go - F0RT1KA Test Results Schema v2.0 Compliant Logger
 // Provides comprehensive structured logging conforming to test-results-schema-v2.0.json
 // Supports both standard and multi-stage test architectures
@@ -126,7 +128,7 @@ type ScoreBreakdown struct {
 type ExecutionContext struct {
 	ExecutionID    string                  `json:"executionId"`              // Unique execution run ID (UUID)
 	BatchID        string                  `json:"batchId,omitempty"`        // Optional batch identifier
-	Organization   string                  `json:"organization"`             // Organization ID (sb, tpsgl, rga)
+	Organization   string                  `json:"organization"`             // Organization UUID (organization registry)
 	Environment    string                  `json:"environment"`              // Deployment environment
 	DeploymentType string                  `json:"deploymentType,omitempty"` // How test was deployed
 	TriggeredBy    string                  `json:"triggeredBy,omitempty"`    // Who/what initiated test
