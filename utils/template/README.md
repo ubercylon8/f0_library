@@ -30,6 +30,8 @@ CUSTOM_TESTS_REPO_USERNAME=<user>
 
 A token is sent only over `https://`. The token needs read access to the repository and nothing more.
 
+On a server install (`scripts/deploy-server.sh` or `achilles-installer`), put these keys in `deploy.config.env`, not in `backend/.env`: the deploy script rewrites `backend/.env` from `deploy.config.env` on every run, so a key set only in `backend/.env` is lost on the next run.
+
 ## Layout
 
 ```
@@ -56,7 +58,7 @@ The console checks out only `tests_source/`, `preludeorg-libraries/` and `utils/
 
 ## Add a test
 
-Start from the sample (or any test) that is closest to what you need. With the ProjectAchilles CLI:
+Start from the sample (or any test) that is closest to what you need. With the ProjectAchilles CLI ([install it](https://docs.projectachilles.io/docs/user-guide/cli/overview); `tests new` and `tests validate` work offline, with no sign-in):
 
 ```bash
 achilles tests new intel-driven --from 3b741daf-7a43-453e-b436-2639877f26fa --name "My attack chain"
@@ -77,7 +79,7 @@ achilles tests validate .               # the whole repository
 achilles tests validate tests_source/intel-driven/<uuid>
 ```
 
-It applies the console's own rules, offline: the layout, the metadata header, the README overview and score, the kit version, and files embedded in a binary that the version fingerprint does not cover. It needs no sign-in and no network. The CI workflow runs it on every push and pull request, and compiles every changed test for its target OS. Move `ACHILLES_REF` in `.github/workflows/validate.yml` forward when you upgrade your console.
+It applies the console's own rules, offline: the layout, the metadata header, the README overview and score, the kit version, and files embedded in a binary that the version fingerprint does not cover. It needs no sign-in and no network. The CI workflow runs it on every push and pull request, and compiles every changed test for its target OS. `ACHILLES_REF` in `.github/workflows/validate.yml` names the ProjectAchilles release whose rules it applies: set it to the release your console runs and move it forward when you upgrade. Never set it below `v2.13.0`, the first release whose CLI has the `tests` commands.
 
 ## Build locally
 
@@ -106,7 +108,13 @@ Both are harmless, so on most endpoints they report **101** (nothing stopped the
 
 `KIT_VERSION` says which version of the test kit (the logger `test_logger*.go`, the organization resolver `org_resolver.go`, and the results protocol) this repository carries. Each kit file in a test starts with `// achilles-kit: <n>`. The console flags a test whose kit is older than the oldest it supports.
 
-To update, take the latest template (ask your ProjectAchilles administrator, or generate it from the f0_library repository with `utils/make-template.sh`) and copy these over yours:
+To update, compare your repository with the published template, [`projectachilles/test-library-template`](https://github.com/projectachilles/test-library-template), and copy these over yours:
+
+```bash
+git remote add template https://github.com/projectachilles/test-library-template.git   # once
+git fetch template
+git diff HEAD template/main --stat -- KIT_VERSION preludeorg-libraries utils scripts .github AGENTS.md
+```
 
 - `KIT_VERSION`
 - `preludeorg-libraries/`

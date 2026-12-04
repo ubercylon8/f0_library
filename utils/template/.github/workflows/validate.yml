@@ -24,8 +24,9 @@ permissions:
   contents: read
 
 env:
-  # The ProjectAchilles release whose rules apply. Move it forward when you
-  # upgrade the console.
+  # The ProjectAchilles release whose rules apply: the release your console
+  # runs. Move it forward when you upgrade the console. Never below v2.13.0,
+  # the first release whose CLI has the `tests` commands.
   ACHILLES_REF: v2.13.0
 
 jobs:
