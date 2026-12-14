@@ -361,6 +361,16 @@ Validates that README.md and info.md files use the correct score format patterns
 ./utils/validate-score-format.sh <test-uuid>  # Specific test
 ```
 
+### validate-kql-columns.sh - KQL Alert-Evidence Columns Checker
+
+Checks that every KQL detection query on an endpoint table (`Device*Events`) returns `DeviceId` and `ReportId` in its final `project` or `summarize`. A Microsoft Defender XDR custom detection built from a query without them raises alerts that carry the device alone, with no process or file evidence. Exits 1 when a query is flagged.
+
+```bash
+./utils/validate-kql-columns.sh                # All tests
+./utils/validate-kql-columns.sh <test-uuid>    # Specific test
+./utils/validate-kql-columns.sh <file.kql>     # Given files
+```
+
 ### validate-reference-urls.py - Reference URL Validator
 
 Validates URLs in `_references.md` files for HTTP status, MITRE ATT&CK technique correctness, and broken links.
