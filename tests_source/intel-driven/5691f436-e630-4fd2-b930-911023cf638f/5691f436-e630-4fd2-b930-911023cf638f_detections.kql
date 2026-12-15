@@ -18,6 +18,7 @@
 // False Positives: Legitimate IIS module installations by administrators,
 //                  software deployments that install IIS modules
 // Threshold: Any single event warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -32,9 +33,9 @@ DeviceFileEvents
     or (FileName has_any ("Cache", "Http", "Proxy", "WebModule") and FileName endswith ".dll"
         and FolderPath !has "Windows\\System32\\inetsrv")
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName, FolderPath,
     FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    InitiatingProcessAccountName
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "IIS Backdoor Deployment",
@@ -74,16 +75,17 @@ DeviceProcessEvents
 // False Positives: Legitimate password filter installations (rare),
 //                  enterprise password policy enforcement tools
 // Threshold: Any modification is suspicious - legitimate changes are extremely rare
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | where TimeGenerated > ago(1h)
 | where ActionType in ("RegistryValueSet", "RegistryKeyCreated")
 | where RegistryKey has_all ("SYSTEM", "CurrentControlSet", "Control", "Lsa")
 | where RegistryValueName =~ "Notification Packages"
-| project TimeGenerated, DeviceName, AccountName, RegistryKey,
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, RegistryKey,
     RegistryValueName, RegistryValueData, RegistryValueType,
     InitiatingProcessFileName, InitiatingProcessCommandLine,
-    InitiatingProcessAccountName
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "Credential Interception via Password Filter",
@@ -219,7 +221,7 @@ DeviceFileEvents
     // Or archive created alongside sensitive file types
     or FolderPath has_any ("staging", "exfil", "temp", "collect")
 )
-| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName, FolderPath,
     FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine,
     InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
@@ -317,7 +319,7 @@ DeviceFileEvents
 | where FileName has_any ("credential", "password", "cred_dump", "captured_cred",
     "hash_dump", "ntds", "sam_dump", "lsass_dump", "secretsdump")
 | where FileName endswith_any (".log", ".txt", ".csv", ".dat", ".dmp")
-| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName, FolderPath,
     FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine,
     InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
@@ -342,7 +344,7 @@ let IISBackdoor = DeviceFileEvents
 | where FileName endswith ".dll"
 | where FileName in~ ("CacheHttp.dll", "HttpProxy.dll", "IISModule.dll", "WebCache.dll")
     or FolderPath has "inetsrv"
-| distinct DeviceName, InitiatingProcessAccountName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1) by DeviceName, InitiatingProcessAccountName;
 let LSAModification = DeviceRegistryEvents
 | where TimeGenerated > ago(2h)
 | where RegistryKey has_all ("SYSTEM", "CurrentControlSet", "Control", "Lsa")

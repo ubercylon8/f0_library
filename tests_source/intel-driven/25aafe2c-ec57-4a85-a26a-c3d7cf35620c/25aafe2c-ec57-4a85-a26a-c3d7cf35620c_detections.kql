@@ -543,12 +543,13 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1046,T1021.004,T1489,T1048,T1486
 // False Positives: None expected when multiple stages correlate
 // Threshold: Evidence of 2+ attack stages from same device/account
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let ESXiRecon = DeviceProcessEvents
 | where TimeGenerated > ago(4h)
 | where ProcessCommandLine has_any ("vim-cmd", "esxcli", "vmdumper",
     "vmsvc/getallvms", "vm process list")
-| distinct DeviceName, AccountName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, AccountName;
 let SSHLateral = DeviceFileEvents
 | where TimeGenerated > ago(4h)
 | where FolderPath has_any (".ssh/id_rsa", ".ssh/authorized_keys",
@@ -585,5 +586,6 @@ ESXiRecon
     ThreatType = "CRITICAL: Multi-Stage ESXi Hypervisor Ransomware Attack In Progress",
     MitreAttack = "T1046,T1021.004,T1489,T1048,T1486",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project DeviceName, AccountName, StagesDetected,
-    HasSSHLateral, HasEncryption, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, StagesDetected,
+    HasSSHLateral, HasEncryption, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

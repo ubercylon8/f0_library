@@ -337,18 +337,18 @@ DeviceFileEvents
 let OsascriptPhishing = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where FileName =~ "osascript" and ProcessCommandLine has "hidden answer"
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 let KeychainAccess = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where FileName =~ "security" and ProcessCommandLine has_any ("list-keychains", "find-generic-password", "dump-keychain")
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 let BrowserAccess = DeviceFileEvents
 | where TimeGenerated > ago(2h)
 | where FolderPath has_any ("Login Data", "Cookies.binarycookies", "key4.db")
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 OsascriptPhishing
-| join kind=inner (KeychainAccess) on DeviceName, AccountName
-| join kind=inner (BrowserAccess) on DeviceName, AccountName
+| join kind=inner (KeychainAccess) on DeviceName, InitiatingProcessAccountName
+| join kind=inner (BrowserAccess) on DeviceName, InitiatingProcessAccountName
 | extend
     Severity = "Critical",
     ThreatType = "Infostealer Full Chain",

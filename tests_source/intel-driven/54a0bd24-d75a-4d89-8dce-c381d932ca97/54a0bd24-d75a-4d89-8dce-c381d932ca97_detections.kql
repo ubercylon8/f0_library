@@ -479,6 +479,7 @@ DeviceNetworkEvents
 //   shadow access, and SUID enumeration on the same host is a very strong
 //   indicator of compromise.
 // Threshold: Any correlation match is critical
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 let timeWindow = 1h;
 let SuspiciousSO = DeviceFileEvents
@@ -487,12 +488,12 @@ let SuspiciousSO = DeviceFileEvents
 | where FileName endswith ".so" or FileName matches regex @"\.so\.\d+"
 | where FolderPath has_any ("/lib/", "/usr/lib/", "/tmp/", "/var/tmp/", "/dev/shm/")
 | where InitiatingProcessFileName !in~ ("dpkg", "rpm", "apt", "yum", "dnf", "ldconfig")
-| distinct DeviceName, AccountName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, AccountName = InitiatingProcessAccountName;
 let ShadowAccess = DeviceFileEvents
 | where TimeGenerated > ago(timeWindow)
 | where FileName == "shadow" and FolderPath has "/etc/"
 | where InitiatingProcessFileName !in~ ("passwd", "chpasswd", "useradd", "usermod", "login", "sshd", "sudo")
-| distinct DeviceName, AccountName;
+| summarize by DeviceName, AccountName = InitiatingProcessAccountName;
 let SUIDEnum = DeviceProcessEvents
 | where TimeGenerated > ago(timeWindow)
 | where FileName == "find" and ProcessCommandLine has "-perm"
@@ -506,7 +507,8 @@ SuspiciousSO
     ThreatType = "CRITICAL: LD_PRELOAD Attack Chain Detected",
     MitreAttack = "T1574.006,T1003.008,T1548.001",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project DeviceName, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 16: AuditD - LD_PRELOAD File Integrity Monitoring

@@ -97,17 +97,20 @@ RecoveryTamper
 // Query 6: Ransomware Impact — .lockbit Encryption Burst + Ransom Note (T1486)
 // Confidence: Critical | FP: Very low (extension + note name are actor-specific)
 // Threshold: Alert on first ransom note; extension burst > 50 files/2 min = critical
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ------------------------------------------------------------
 union isfuzzy=true
     (DeviceFileEvents
     | where FileName endswith ".lockbit"
-    | summarize EncryptedFiles = count(), SamplePaths = make_set(FolderPath, 5)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+        EncryptedFiles = count(), SamplePaths = make_set(FolderPath, 5)
         by DeviceName, InitiatingProcessFileName, bin(TimeGenerated, 2m)
     | where EncryptedFiles > 50
     | extend Signal = "Mass .lockbit encryption burst"),
     (DeviceFileEvents
     | where FileName =~ "Restore-My-Files.txt"
-    | project TimeGenerated, DeviceName, FolderPath, InitiatingProcessFileName,
+    | project TimeGenerated, Timestamp, DeviceId, ReportId, DeviceName, FolderPath, FileName,
+              InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1,
               Signal = "LockBit 3.0 ransom note dropped")
 | order by TimeGenerated desc
 

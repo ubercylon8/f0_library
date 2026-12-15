@@ -225,6 +225,7 @@ github_fetch
 //          Fires when at least 2 of the 3 chain phases are observed on the
 //          same device within the correlation window.
 // Threshold: >=2 signals = investigate; 3 signals = confirmed compromise.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let window = 1h;
 let github_fetch_sig =
@@ -233,7 +234,7 @@ let github_fetch_sig =
     | where RemoteUrl has "raw.githubusercontent.com"
     | where InitiatingProcessFileName !in~ ("chrome.exe", "msedge.exe", "firefox.exe",
                                              "git.exe", "Code.exe", "curl.exe", "wget.exe")
-    | distinct DeviceName, GithubSig=InitiatingProcessFileName;
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, GithubSig=InitiatingProcessFileName;
 let roslyn_load_sig =
     DeviceImageLoadEvents
     | where TimeGenerated > ago(window)
@@ -261,4 +262,5 @@ github_fetch_sig
                      + iff(isnotempty(ReflectiveSig), 1, 0)
                      + iff(isnotempty(DropExecSig), 1, 0)
 | where SignalCount >= 2
-| project DeviceName, SignalCount, GithubSig, RoslynSig, ReflectiveSig, DropExecSig
+| project Timestamp, DeviceId, ReportId, DeviceName, SignalCount, GithubSig, RoslynSig, ReflectiveSig, DropExecSig,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

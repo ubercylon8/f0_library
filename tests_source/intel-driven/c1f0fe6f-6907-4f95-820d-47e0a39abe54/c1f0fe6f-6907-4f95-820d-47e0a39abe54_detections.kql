@@ -399,6 +399,7 @@ DeviceFileEvents
 // ============================================================================
 // ALERT SUMMARY DASHBOARD QUERY
 // Purpose: Aggregate all AMSI bypass detections for SOC dashboard
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let DetectionEvents = union
@@ -406,26 +407,27 @@ let DetectionEvents = union
     | where TimeGenerated > ago(24h)
     | where RegistryKey has_all ("Microsoft", "AMSI", "Providers")
     | where InitiatingProcessFileName !in~ ("MsMpEng.exe", "svchost.exe")
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "AMSI Registry Manipulation"
     ),
     (DeviceProcessEvents
     | where TimeGenerated > ago(24h)
     | where FileName matches regex @"(?i)(troll|amsi.*bypass|seatbelt)"
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "AMSI Bypass Tool Execution"
     ),
     (DeviceNetworkEvents
     | where TimeGenerated > ago(24h)
     | where RemoteUrl has_any ("SharpCollection", "GhostPack", "Seatbelt")
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Remote Assembly Download"
     );
 DetectionEvents
-| summarize TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
     by Computer, bin(TimeGenerated, 1h)
 | order by TotalEvents desc
-| project TimeGenerated, Computer, TotalEvents, DetectionTypes,
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer, TotalEvents, DetectionTypes,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
     Severity = case(TotalEvents >= 5, "Critical", TotalEvents >= 3, "High", "Medium"),
     ThreatType = "AMSI Bypass Activity Cluster",
     MitreAttack = "T1562.001",

@@ -263,11 +263,12 @@ DeviceProcessEvents
 //                  concurrently would be unusual; most produce false
 //                  positives on only one indicator independently.
 // Threshold: All three distinct behaviors required within 10 minutes.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let RecursiveDirHosts = DeviceProcessEvents
 | where TimeGenerated > ago(10m)
 | where FileName =~ "cmd.exe" and ProcessCommandLine has "/s" and ProcessCommandLine has "/b"
-| distinct DeviceName, AccountName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, AccountName;
 let ExtensionFilterHosts = DeviceProcessEvents
 | where TimeGenerated > ago(10m)
 | where FileName =~ "cmd.exe"
@@ -278,7 +279,7 @@ let TargetListHosts = DeviceFileEvents
 | where ActionType in ("FileCreated", "FileModified")
 | where FileName endswith ".txt"
     and InitiatingProcessFileName !in~ ("notepad.exe", "wordpad.exe", "code.exe")
-| distinct DeviceName, AccountName;
+| summarize by DeviceName, AccountName = InitiatingProcessAccountName;
 RecursiveDirHosts
 | join kind=inner ExtensionFilterHosts on DeviceName, AccountName
 | join kind=inner TargetListHosts on DeviceName, AccountName
@@ -286,5 +287,6 @@ RecursiveDirHosts
          ThreatType = "Pre-Encryption Recon Kill Chain (Multi-Indicator)",
          MitreAttack = "T1083, T1119, T1082",
          TestID = "a3d9b4c7-2e8f-9d6a-3b0c-7f8a9b0c1d07"
-| project TimeGenerated = now(), DeviceName, AccountName,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = now(), AccountName,
+          Severity, ThreatType, MitreAttack,
+          InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

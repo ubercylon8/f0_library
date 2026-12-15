@@ -40,7 +40,7 @@ DeviceFileEvents
     LastDeletion = max(TimeGenerated),
     SampleFiles = take_any(FileName, 5),
     AffectedFolders = dcount(FolderPath)
-    by DeviceName, InitiatingProcessFileName, AccountName, bin(TimeGenerated, 5m)
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(TimeGenerated, 5m)
 | where DeletedCount > 50  // Threshold for mass deletion
 | extend DeletionDuration = datetime_diff('second', LastDeletion, FirstDeletion)
 | extend DeletionRate = iff(DeletionDuration > 0, toreal(DeletedCount) / toreal(DeletionDuration), toreal(DeletedCount))
@@ -56,7 +56,7 @@ DeviceFileEvents
     MitreAttack = "T1490",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "High"
-| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstDeletion, AccountName,
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstDeletion, InitiatingProcessAccountName,
     InitiatingProcessFileName, DeletedCount, DeletionRate, AffectedFolders, FileTypes, Severity,
     ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
     FolderPath, SHA1
@@ -117,6 +117,7 @@ DeviceProcessEvents
 // Confidence: CRITICAL
 // False Positives: Very rare - .safepay is specific to this ransomware family
 // Threshold: Any creation of .safepay files or ransom notes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -132,6 +133,7 @@ DeviceFileEvents
     "OtherEncryption"
 )
 | summarize
+    arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     EncryptedFiles = countif(IsSuspicious in ("SafePayEncryption", "GenericEncryption", "OtherEncryption")),
     RansomNotes = countif(IsSuspicious == "RansomNote"),
     FirstSeen = min(TimeGenerated),
@@ -139,7 +141,7 @@ DeviceFileEvents
     UniqueExtensions = make_set(tostring(split(FileName, ".")[-1])),
     SampleFiles = take_any(FileName, 10),
     AffectedFolders = dcount(FolderPath)
-    by DeviceName, InitiatingProcessFileName, AccountName
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName
 | where EncryptedFiles > 10 or RansomNotes > 0
 | extend
     Severity = case(
@@ -153,8 +155,9 @@ DeviceFileEvents
     MitreAttack = "T1486",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "Critical"
-| project TimeGenerated = FirstSeen, DeviceName, AccountName, InitiatingProcessFileName,
-    EncryptedFiles, RansomNotes, AffectedFolders, UniqueExtensions, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstSeen, InitiatingProcessAccountName,
+    InitiatingProcessFileName, EncryptedFiles, RansomNotes, AffectedFolders, UniqueExtensions, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
@@ -215,7 +218,7 @@ let MassFileOps = DeviceFileEvents
 | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FileOps = count() by DeviceName, InitiatingProcessAccountName, bin(TimeGenerated, 5m)
 | where FileOps > 100
-| distinct DeviceName, InitiatingProcessAccountName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1) by DeviceName, InitiatingProcessAccountName;
 let WinRARActivity = DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName in~ ("WinRAR.exe", "rar.exe", "Rar.exe")
@@ -302,7 +305,7 @@ DeviceFileEvents
     LastCreation = max(TimeGenerated),
     UniqueDirectories = dcount(FolderPath),
     SampleNames = take_any(FileName, 10)
-    by DeviceName, InitiatingProcessFileName, AccountName, bin(TimeGenerated, 5m)
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(TimeGenerated, 5m)
 | where FilesCreated > 100
 | extend CreationRate = FilesCreated / datetime_diff('second', LastCreation, FirstCreation)
 | extend
@@ -311,7 +314,7 @@ DeviceFileEvents
     MitreAttack = "T1005",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "Medium"
-| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstCreation, AccountName,
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstCreation, InitiatingProcessAccountName,
     InitiatingProcessFileName, FilesCreated, CreationRate, UniqueDirectories, FileTypes, Severity,
     ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
     FolderPath, SHA1
@@ -404,7 +407,7 @@ DeviceFileEvents
     FileNames = make_set(FileName),
     FirstDrop = min(TimeGenerated),
     LastDrop = max(TimeGenerated)
-    by DeviceName, InitiatingProcessFileName, AccountName
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName
 | extend
     Severity = case(
         "exe" in (FileTypes) and "ps1" in (FileTypes), "High",  // Both binary and script
@@ -415,7 +418,7 @@ DeviceFileEvents
     MitreAttack = "T1105",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "High"
-| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstDrop, AccountName,
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstDrop, InitiatingProcessAccountName,
     InitiatingProcessFileName, FilesDropped, FileNames, FileTypes, Severity, ThreatType,
     MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath,
     SHA1
@@ -432,7 +435,7 @@ let SafePayDetections = union
     | where TimeGenerated > ago(24h)
     | where ActionType == "FileDeleted"
     | where FileName endswith_any (".docx", ".xlsx", ".pdf")
-    | summarize DeletedCount = count() by DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), DeletedCount = count() by DeviceName, bin(TimeGenerated, 1h)
     | where DeletedCount > 50
     | extend DetectionType = "Mass File Deletion"
     ),
@@ -440,19 +443,20 @@ let SafePayDetections = union
     (DeviceFileEvents
     | where TimeGenerated > ago(24h)
     | where FileName endswith ".safepay" or FileName has "readme_safepay"
-    | summarize EncryptedCount = count() by DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EncryptedCount = count() by DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "File Encryption", DeletedCount = EncryptedCount
     ),
     // WinRAR Activity
     (DeviceProcessEvents
     | where TimeGenerated > ago(24h)
     | where FileName in~ ("WinRAR.exe", "rar.exe")
-    | summarize RarCount = count() by DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), RarCount = count() by DeviceName, bin(TimeGenerated, 1h)
     | where RarCount > 3
     | extend DetectionType = "WinRAR Data Staging", DeletedCount = RarCount
     );
 SafePayDetections
 | summarize
+    arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     TotalEvents = sum(DeletedCount),
     DetectionTypes = make_set(DetectionType)
     by DeviceName, bin(TimeGenerated, 1h)
@@ -467,4 +471,5 @@ SafePayDetections
     ThreatType = "SafePay Ransomware Activity Cluster",
     MitreAttack = "T1486, T1560.001, T1490",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61"
-| project TimeGenerated, DeviceName, TotalEvents, DetectionTypes, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TotalEvents, DetectionTypes, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

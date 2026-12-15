@@ -418,16 +418,16 @@ DeviceFileEvents
     ThreatType = "MDE Configuration Access",
     MitreAttack = "T1140",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath, FileSizeBytes, ConfigType,
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, FileName, FolderPath, FileSizeBytes, ConfigType,
     InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID, Timestamp, DeviceId,
-    ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
+    ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FileCount = count(),
     TotalSize = sum(FileSizeBytes),
     ConfigTypes = make_set(ConfigType),
     FirstAccess = min(TimeGenerated),
     LastAccess = max(TimeGenerated)
-    by DeviceName, AccountName, InitiatingProcessFileName
+    by DeviceName, InitiatingProcessAccountName, InitiatingProcessFileName
 
 // ============================================================
 // QUERY 11: Watchdog Process Detection

@@ -371,6 +371,7 @@ DeviceFileEvents
 // False Positives: Extremely low. Two independent APT33 indicators
 //                  on same host is near-certain compromise.
 // Threshold: Any match is critical priority.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let DLLSideloading = DeviceImageLoadEvents
 | where TimeGenerated > ago(1h)
@@ -380,7 +381,7 @@ let DLLSideloading = DeviceImageLoadEvents
     and FolderPath !startswith "C:\\Program Files (x86)\\"
 | where InitiatingProcessFolderPath !startswith "C:\\Program Files\\"
     and InitiatingProcessFolderPath !startswith "C:\\Windows\\"
-| distinct DeviceName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName;
 let SharePointRegistryPersistence = DeviceRegistryEvents
 | where TimeGenerated > ago(1h)
 | where RegistryKey has @"CurrentVersion\Run"
@@ -410,4 +411,5 @@ DLLSideloading
     ThreatType = "APT33 Tickler Attack Chain",
     MitreAttack = "T1574.002, T1547.001, T1053.005, T1036, T1071.001",
     Detection = "HIGH CONFIDENCE: APT33 Tickler Activity - DLL Sideloading + SharePoint Persistence correlated on same host"
-| project DeviceName, HasDualPersistence, HasC2, Severity, ThreatType, MitreAttack, Detection
+| project Timestamp, DeviceId, ReportId, DeviceName, HasDualPersistence, HasC2, Severity, ThreatType, MitreAttack, Detection,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

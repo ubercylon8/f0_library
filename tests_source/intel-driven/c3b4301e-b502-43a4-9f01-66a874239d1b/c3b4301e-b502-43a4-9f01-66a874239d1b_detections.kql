@@ -231,6 +231,7 @@ DeviceProcessEvents
 //          from Temp/AppData/Downloads paths.
 // Threshold: Silent install from \Users\ path = High; SYSTEM context from
 //          ProgramData distribution share = likely benign.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "msiexec.exe"
@@ -245,7 +246,8 @@ DeviceProcessEvents
     ThreatType = "DefenseEvasion-Msiexec-Silent-Install",
     MitreAttack = "T1218.007",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, PkgPath, UserWritablePkg, InitiatingProcessFileName, ProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, PkgPath, UserWritablePkg, InitiatingProcessFileName, ProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================
 // Detection 8: RedFlick Scheduled Task Names — Masquerading Network Components (Scheduled Task)
@@ -264,6 +266,7 @@ DeviceProcessEvents
 //          (/TR) path: a user-writable path confirms compromise.
 // Threshold: 1 = triage; 2+ = incident. Also monitor Security Event 4698
 //          and TaskScheduler operational log 106 for the same names.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let redflickTasks = dynamic([
     "Internet Quality Test Connection",
@@ -281,7 +284,8 @@ DeviceProcessEvents
     ThreatType = "Persistence-ScheduledTask-Masquerade",
     MitreAttack = "T1053.005",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, TaskName, TaskAction, ProcessCommandLine, ProcessIntegrityLevel, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, TaskName, TaskAction, ProcessCommandLine, ProcessIntegrityLevel, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================
 // Detection 9: Scheduled Task with Logon/Daily Trigger Running User-Path Action (Scheduled Task)
@@ -334,6 +338,7 @@ DeviceProcessEvents
 // False Positives: Rare — some hardware vendor applets ship elsewhere.
 //          Tune: whitelist specific signed vendor CPL paths.
 // Threshold: Any hit on an endpoint = triage; check the parent task/process.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName in~ ("rundll32.exe", "control.exe")
@@ -346,7 +351,8 @@ DeviceProcessEvents
     ThreatType = "DefenseEvasion-CPL-Execution",
     MitreAttack = "T1218.011",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, CplPath, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, CplPath, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================
 // Detection 11: Payload Staged in Benign-Extension Registry Key .mollis (Registry)
@@ -414,7 +420,8 @@ curlBeacon
     ThreatType = "CommandAndControl-HTTP-Beacon",
     MitreAttack = "T1071.001",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated = LastSeen, DeviceName, AccountName, BeaconCount, FirstSeen, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = LastSeen, AccountName, BeaconCount, FirstSeen, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================
 // Detection 13: Python Runtime + Bootstrapper Archives Staged in App Update Path (File System)

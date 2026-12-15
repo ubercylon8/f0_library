@@ -258,12 +258,14 @@ EnumerationCommands
 // False Positives: Very low. Legitimate management software rarely combines
 //                  local user enumeration with Kerberos ticket requests.
 // Threshold: Both legs must appear within 15 minutes from the same host.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let EnumWindow = 15m;
 let LocalEnum = DeviceProcessEvents
 | where FileName in~ ("net.exe", "net1.exe", "whoami.exe", "wmic.exe")
 | where ProcessCommandLine has_any ("user", "localgroup", "/all", "useraccount")
-| project EnumTime = TimeGenerated, DeviceName, AccountName, EnumCmd = ProcessCommandLine;
+| project Timestamp, DeviceId, ReportId, EnumTime = TimeGenerated, DeviceName, AccountName, EnumCmd = ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let KerbAbuse = SecurityEvent
 | where EventID == 4769
 | where TicketEncryptionType =~ "0x17"
@@ -277,5 +279,6 @@ LocalEnum
     ThreatType  = "Enumeration + Kerberoasting Attack Chain",
     MitreAttack = "T1087.001, T1558.003",
     TestID      = "b8e4c9d2-7f3a-4e1b-8c5d-2a3b4c5d6e02"
-| project EnumTime, KerbTime, DeviceName, AccountName, EnumCmd, KerbUser,
-          ServiceName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, EnumTime, KerbTime, AccountName, EnumCmd, KerbUser,
+          ServiceName, Severity, ThreatType, MitreAttack,
+          InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

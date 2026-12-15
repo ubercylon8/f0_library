@@ -115,23 +115,27 @@ let fetchers =
     | where Timestamp > ago(1d)
     | where RemoteUrl has "raw.githubusercontent.com"
     | where InitiatingProcessFileName !in~ ("msedge.exe", "chrome.exe", "firefox.exe", "git.exe", "code.exe")
-    | project Timestamp, DeviceName, Signal = "fetch_llm_proxy";
+    | project Timestamp, DeviceName, Signal = "fetch_llm_proxy", DeviceId, ReportId,
+        InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let stagers =
     DeviceProcessEvents
     | where Timestamp > ago(1d)
     | where FileName =~ "wscript.exe" and ProcessCommandLine has ".vbs"
-    | project Timestamp, DeviceName, Signal = "wscript_staging";
+    | project Timestamp, DeviceName, Signal = "wscript_staging", DeviceId, ReportId,
+        InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let thinkers =
     DeviceFileEvents
     | where Timestamp > ago(1d)
     | where FileName =~ "thinking_robot_log.txt"
-    | project Timestamp, DeviceName, Signal = "thinking_trail";
+    | project Timestamp, DeviceName, Signal = "thinking_trail", DeviceId, ReportId,
+        InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let startups =
     DeviceFileEvents
     | where Timestamp > ago(1d)
     | where FileName endswith ".vbs"
     | where FolderPath has @"Start Menu\Programs\Startup" or FolderPath has @"Start Menu\Programs\StartUp"
-    | project Timestamp, DeviceName, Signal = "startup_vbs_drop";
+    | project Timestamp, DeviceName, Signal = "startup_vbs_drop", DeviceId, ReportId,
+        InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let propagators =
     DeviceProcessEvents
     | where Timestamp > ago(1d)
@@ -146,4 +150,5 @@ union fetchers, stagers, thinkers, startups, propagators
     LastSeen = max(Timestamp)
     by DeviceName, TimeWindow = bin(Timestamp, window)
 | where SignalCount >= 2
-| project-away Timestamp
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeWindow, SignalCount, Signals, FirstSeen, LastSeen,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

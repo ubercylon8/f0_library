@@ -441,6 +441,7 @@ union
 // ============================================================================
 // ALERT SUMMARY DASHBOARD QUERY
 // Purpose: Aggregate BYOVD-related detections for SOC dashboard
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let BYOVDDetections = union
@@ -448,28 +449,29 @@ let BYOVDDetections = union
     | where TimeGenerated > ago(24h)
     | where FileName endswith ".sys"
     | where FolderPath has_any ("C:\\F0", "\\Temp\\")
-    | summarize EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Driver File Drop"
     ),
     (DeviceProcessEvents
     | where TimeGenerated > ago(24h)
     | where FileName =~ "sc.exe"
     | where ProcessCommandLine has_all ("create", "kernel")
-    | summarize EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Kernel Service Creation"
     ),
     (DeviceRegistryEvents
     | where TimeGenerated > ago(24h)
     | where RegistryKey has "Windows Defender"
     | where RegistryValueName has_any ("DisableAntiSpyware", "DisableRealtimeMonitoring")
-    | summarize EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Defender Registry Tampering"
     );
 BYOVDDetections
-| summarize TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
     by DeviceName, bin(TimeGenerated, 1h)
 | order by TotalEvents desc
-| project TimeGenerated, DeviceName, TotalEvents, DetectionTypes,
+| project Timestamp, DeviceId, ReportId, DeviceName, TotalEvents, DetectionTypes,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
     Severity = case(TotalEvents >= 5, "Critical", TotalEvents >= 3, "High", "Medium"),
     ThreatType = "BYOVD Attack Activity Cluster",
     MitreAttack = "T1068, T1562.001",

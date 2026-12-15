@@ -297,14 +297,16 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Very rare (requires multiple correlated indicators)
 // Threshold: 2+ indicators within 30-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let LSASSAccess = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where ProcessCommandLine has "lsass" or FileName has "lsass"
 | where InitiatingProcessFileName !in~ ("csrss.exe", "services.exe", "svchost.exe", "MsMpEng.exe", "lsass.exe")
-| summarize LSASSAccessCount = count() by DeviceName, bin(TimeGenerated, 30m)
-| project Computer = DeviceName, AccessTime = TimeGenerated, LSASSAccessCount;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), LSASSAccessCount = count() by DeviceName, bin(TimeGenerated, 30m)
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer = DeviceName, AccessTime = TimeGenerated, LSASSAccessCount,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let DumpFileCreation = DeviceFileEvents
 | where TimeGenerated > ago(2h)
 | where ActionType == "FileCreated"
@@ -328,7 +330,8 @@ LSASSAccess
     iff(isnotnull(ExecCount), 1, 0)
 )
 | where IndicatorCount >= 2
-| project Computer, TimeGenerated = AccessTime, LSASSAccessCount, DumpCount, ExecCount, IndicatorCount
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer, TimeGenerated = AccessTime, LSASSAccessCount, DumpCount, ExecCount,
+    IndicatorCount, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "LSASS Credential Dumping - Multi-Indicator Detection",

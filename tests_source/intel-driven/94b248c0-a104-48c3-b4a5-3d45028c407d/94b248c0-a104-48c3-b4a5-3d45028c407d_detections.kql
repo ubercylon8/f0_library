@@ -424,6 +424,7 @@ DeviceProcessEvents
 // ============================================================================
 // ALERT SUMMARY DASHBOARD QUERY
 // Purpose: Aggregate all ransomware-related detections for SOC dashboard
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let TimeRange = 24h;
@@ -433,7 +434,7 @@ let AllDetections = union
     (DeviceFileEvents
     | where TimeGenerated > ago(TimeRange)
     | where FileName endswith ".ENCRT" or FileName =~ "R3ADM3.txt"
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Gunra File Encryption"),
 
     // VSS deletion events
@@ -441,7 +442,7 @@ let AllDetections = union
     | where TimeGenerated > ago(TimeRange)
     | where FileName =~ "vssadmin.exe"
     | where ProcessCommandLine has "delete"
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Shadow Copy Deletion"),
 
     // BCDEdit events
@@ -449,16 +450,18 @@ let AllDetections = union
     | where TimeGenerated > ago(TimeRange)
     | where FileName =~ "bcdedit.exe"
     | where ProcessCommandLine has_any ("recoveryenabled", "bootstatuspolicy")
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Boot Recovery Disabled");
 
 AllDetections
 | summarize
+    arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     TotalEvents = sum(EventCount),
     DetectionTypes = make_set(DetectionType)
     by Computer, bin(TimeGenerated, 1h)
 | order by TotalEvents desc
-| project TimeGenerated, Computer, TotalEvents, DetectionTypes,
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer, TotalEvents, DetectionTypes,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
     Severity = case(TotalEvents >= 10, "Critical", TotalEvents >= 5, "High", "Medium"),
     ThreatType = "Ransomware Activity Cluster - Gunra Indicators",
     MitreAttack = "T1486, T1490"

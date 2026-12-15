@@ -262,6 +262,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Very rare (requires multiple correlated indicators)
 // Threshold: 2+ indicators within 30-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let FileDrops = DeviceFileEvents
@@ -269,9 +270,10 @@ let FileDrops = DeviceFileEvents
 | where ActionType == "FileCreated"
 | where FileName matches regex @"(?i)(sliver|beacon|implant|payload).*\.exe"
 | where FolderPath has_any ("\\Temp\\", "\\AppData\\", "\\Downloads\\", "\\Public\\")
-| summarize FileDropCount = count() by DeviceName, bin(TimeGenerated, 30m)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName), FileDropCount = count() by DeviceName, bin(TimeGenerated, 30m)
 | where FileDropCount >= 1
-| project Computer = DeviceName, DropTime = TimeGenerated, FileDropCount;
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer = DeviceName, DropTime = TimeGenerated, FileDropCount,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let ProcessExec = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where FileName matches regex @"(?i)sliver.*\.exe"
@@ -296,8 +298,8 @@ FileDrops
     iff(isnotnull(NetCount), 1, 0)
 )
 | where IndicatorCount >= 2
-| project Computer, TimeGenerated = DropTime, FileDropCount, ExecCount, NetCount,
-    IndicatorCount, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer, TimeGenerated = DropTime, FileDropCount, ExecCount, NetCount,
+    IndicatorCount, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "C2 Framework Multi-Indicator Detection",

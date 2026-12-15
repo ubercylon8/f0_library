@@ -322,13 +322,15 @@ DeviceProcessEvents
 // Purpose: Correlate multiple indicators for high-confidence detection
 // Confidence: HIGH
 // False Positives: Very rare (requires multiple correlated indicators)
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let UACBypassEvents = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where ProcessCommandLine has_any ("CMSTPLUA", "3E5FC7F9-9A51-4367-9063-A120244FBEC7", "GetTypeFromCLSID")
-| summarize UACAttempts = count() by DeviceName, bin(TimeGenerated, 10m)
-| project DeviceName, UACTime = TimeGenerated, UACAttempts;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), UACAttempts = count() by DeviceName, bin(TimeGenerated, 10m)
+| project Timestamp, DeviceId, ReportId, DeviceName, UACTime = TimeGenerated, UACAttempts,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let RegistryPersistence = DeviceRegistryEvents
 | where TimeGenerated > ago(2h)
 | where RegistryKey has "CurrentVersion\\Run"
@@ -358,8 +360,9 @@ UACBypassEvents
     iff(isnotnull(TamperAttempts), 1, 0)
 )
 | where IndicatorCount >= 2
-| project DeviceName, TimeGenerated = UACTime, UACAttempts, RegMods, ScriptRuns, TamperAttempts,
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = UACTime, UACAttempts, RegMods, ScriptRuns, TamperAttempts,
     IndicatorCount,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
     Severity = case(IndicatorCount >= 3, "Critical", "High"),
     ThreatType = "SafePay-Style Attack Chain Detected",
     MitreAttack = "T1548.002, T1547.001, T1562.001",
@@ -440,6 +443,7 @@ DeviceProcessEvents
 // Purpose: Hunt for indicators associated with SafePay ransomware techniques
 // Confidence: MEDIUM
 // False Positives: Some legitimate automation may match patterns
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let SafePayIndicators = dynamic(["safepay", "cmstplua", "3E5FC7F9-9A51-4367-9063-A120244FBEC7", "6F22-C16F-0C71-688A"]);
@@ -447,12 +451,13 @@ union
     (DeviceProcessEvents
     | where TimeGenerated > ago(24h)
     | where ProcessCommandLine has_any (SafePayIndicators)
-    | summarize ProcessCount = count(), Processes = make_set(FileName) by DeviceName, AccountName),
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), ProcessCount = count(), Processes = make_set(FileName) by DeviceName, AccountName),
     (DeviceRegistryEvents
     | where TimeGenerated > ago(24h)
     | where RegistryValueName =~ "SafePayService" or RegistryValueData has "6F22-C16F"
-    | summarize RegistryCount = count() by DeviceName, AccountName)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), RegistryCount = count() by DeviceName, AccountName = InitiatingProcessAccountName)
 | summarize
+    arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     TotalIndicators = sum(ProcessCount) + sum(RegistryCount),
     FirstSeen = min(TimeGenerated),
     LastSeen = max(TimeGenerated)
@@ -461,32 +466,34 @@ union
     Severity = case(TotalIndicators >= 3, "High", "Medium"),
     ThreatType = "SafePay-Style Attack Indicators",
     MitreAttack = "T1548.002, T1547.001, T1562.001"
-| project DeviceName, AccountName, TotalIndicators, FirstSeen, LastSeen, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, TotalIndicators, FirstSeen, LastSeen, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
 // ALERT SUMMARY DASHBOARD QUERY
 // Purpose: Aggregate all SafePay-related detections for SOC dashboard
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let DetectionEvents = union
     (DeviceProcessEvents
     | where TimeGenerated > ago(24h)
     | where ProcessCommandLine has_any ("CMSTPLUA", "3E5FC7F9-9A51-4367-9063-A120244FBEC7")
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "UAC Bypass Attempt"
     ),
     (DeviceRegistryEvents
     | where TimeGenerated > ago(24h)
     | where RegistryKey has "CurrentVersion\\Run"
     | where RegistryValueName =~ "SafePayService" or RegistryValueData has "6F22-C16F"
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "SafePay Persistence"
     ),
     (DeviceProcessEvents
     | where TimeGenerated > ago(24h)
     | where ProcessCommandLine has_any ("Set-MpPreference", "DisableRealtimeMonitoring")
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Defender Tampering"
     ),
     (DeviceFileEvents
@@ -494,14 +501,15 @@ let DetectionEvents = union
     | where FolderPath has_any ("\\Temp\\", "\\Users\\Public", "\\AppData\\Local\\Temp")
     | where FileName endswith ".ps1"
     | where FileName has_any ("safepay", "uac", "bypass", "payload")
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Suspicious Script Drop"
     );
 DetectionEvents
-| summarize TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
     by Computer, bin(TimeGenerated, 1h)
 | order by TotalEvents desc
-| project TimeGenerated, Computer, TotalEvents, DetectionTypes,
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer, TotalEvents, DetectionTypes,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
     Severity = case(TotalEvents >= 5, "Critical", TotalEvents >= 3, "High", "Medium"),
     ThreatType = "SafePay Attack Activity Cluster",
     MitreAttack = "T1548.002, T1547.001, T1562.001",
