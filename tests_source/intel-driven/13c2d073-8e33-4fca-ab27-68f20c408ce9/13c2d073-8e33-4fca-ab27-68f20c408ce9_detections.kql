@@ -20,6 +20,7 @@
 // False Positives: Portable applications bundling VC++ runtime DLLs,
 //                  development/build tools in non-standard paths.
 // Threshold: Any single match warrants investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceImageLoadEvents
 | where TimeGenerated > ago(1h)
@@ -31,10 +32,9 @@ DeviceImageLoadEvents
 | where InitiatingProcessFolderPath !startswith "C:\\Program Files\\"
     and InitiatingProcessFolderPath !startswith "C:\\Program Files (x86)\\"
     and InitiatingProcessFolderPath !startswith "C:\\Windows\\"
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine, InitiatingProcessSHA256,
-    FileName, FolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessCommandLine,
+    InitiatingProcessSHA256, FileName, FolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "DLL Side-Loading",
@@ -51,6 +51,7 @@ DeviceImageLoadEvents
 //          is characteristic of DLL sideloading via renamed binaries.
 // False Positives: Legitimate portable SharePoint tools, ClickOnce apps.
 // Threshold: Any single match warrants investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceImageLoadEvents
 | where TimeGenerated > ago(1h)
@@ -64,10 +65,9 @@ DeviceImageLoadEvents
 )
 | where InitiatingProcessFolderPath !startswith "C:\\Program Files\\"
     and InitiatingProcessFolderPath !startswith "C:\\Program Files (x86)\\"
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine, InitiatingProcessSHA256,
-    FileName, FolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessCommandLine,
+    InitiatingProcessSHA256, FileName, FolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "DLL Side-Loading via Renamed Binary",
@@ -85,6 +85,7 @@ DeviceImageLoadEvents
 // False Positives: Legitimate software installers writing user-space
 //                  Run keys, portable applications with auto-start.
 // Threshold: Alert on Run key values pointing to user directories.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | where TimeGenerated > ago(1h)
@@ -102,9 +103,9 @@ DeviceRegistryEvents
     and RegistryValueData !startswith "\"C:\\Windows\\"
     and RegistryValueData !startswith "C:\\Windows\\"
 | where RegistryValueData has_any (".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js")
-| project TimeGenerated, DeviceName, AccountName,
-    RegistryKey, RegistryValueName, RegistryValueData,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, RegistryKey,
+    RegistryValueName, RegistryValueData, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Registry Run Key Persistence",
@@ -121,6 +122,7 @@ DeviceRegistryEvents
 // False Positives: Legitimate SharePoint Online sync client (would be
 //                  in Program Files). Very low FP rate.
 // Threshold: Any single match warrants immediate investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | where TimeGenerated > ago(1h)
@@ -137,9 +139,9 @@ DeviceRegistryEvents
     and RegistryValueData !startswith "\"C:\\Program Files (x86)\\"
     and RegistryValueData !startswith "C:\\Program Files\\"
     and RegistryValueData !startswith "C:\\Program Files (x86)\\"
-| project TimeGenerated, DeviceName, AccountName,
-    RegistryKey, RegistryValueName, RegistryValueData,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, RegistryKey,
+    RegistryValueName, RegistryValueData, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "APT33 Tickler Registry Persistence",
@@ -155,6 +157,7 @@ DeviceRegistryEvents
 //          APT33 creates task "MicrosoftSharePointSync" for dual persistence.
 // False Positives: Legitimate SharePoint migration/sync tools creating tasks.
 // Threshold: Any single match warrants investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -164,9 +167,9 @@ DeviceProcessEvents
     "SharePoint", "NativeMessaging", "MicrosoftSharePointSync",
     "Microsoft.SharePoint", "SPSync", "SharePointSync"
 )
-| project TimeGenerated, DeviceName, AccountName,
-    ProcessCommandLine, InitiatingProcessFileName,
-    InitiatingProcessFolderPath, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessCommandLine,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "Scheduled Task Persistence",
@@ -184,6 +187,7 @@ DeviceProcessEvents
 // False Positives: Legitimate software creating logon-triggered tasks.
 //                  Tune by excluding known software paths.
 // Threshold: Correlate with other indicators on same host.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -193,9 +197,9 @@ DeviceProcessEvents
 | where ProcessCommandLine has_any ("/RL HIGHEST", "/RU SYSTEM")
 | where ProcessCommandLine !has "Program Files"
     and ProcessCommandLine !has "Windows\\System32"
-| project TimeGenerated, DeviceName, AccountName,
-    ProcessCommandLine, InitiatingProcessFileName,
-    InitiatingProcessFolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "Elevated Scheduled Task Persistence",
@@ -211,6 +215,7 @@ DeviceProcessEvents
 //          Tests for version info mismatch (original name != file name).
 // False Positives: ClickOnce-deployed SharePoint tools, development builds.
 // Threshold: Any single match warrants investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -224,11 +229,10 @@ DeviceProcessEvents
 | where FolderPath !startswith "C:\\Program Files\\"
     and FolderPath !startswith "C:\\Program Files (x86)\\"
     and FolderPath !startswith "C:\\Windows\\"
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, FolderPath, ProcessCommandLine,
-    ProcessVersionInfoOriginalFileName, ProcessVersionInfoCompanyName,
-    ProcessVersionInfoProductName, SHA256,
-    InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, ProcessVersionInfoOriginalFileName, ProcessVersionInfoCompanyName,
+    ProcessVersionInfoProductName, SHA256, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend VersionMismatch = iff(
     ProcessVersionInfoOriginalFileName != "" and ProcessVersionInfoOriginalFileName != FileName,
     true, false
@@ -249,23 +253,23 @@ DeviceProcessEvents
 // False Positives: WCF services on port 808, internal web services.
 //                  Tune by excluding known internal services.
 // Threshold: Multiple connections from non-browser processes are high confidence.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
 | where ActionType in ("ConnectionSuccess", "ConnectionAttempt")
 | where RemotePort in (808, 880)
 | where InitiatingProcessFileName !in~ ("svchost.exe", "services.exe", "System")
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine,
-    RemoteIP, RemotePort, RemoteUrl
-| summarize
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessCommandLine, RemoteIP, RemotePort, RemoteUrl,
+    Timestamp, DeviceId, ReportId, InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     ConnectionCount = count(),
     UniqueRemoteIPs = dcount(RemoteIP),
     Processes = make_set(InitiatingProcessFileName),
     FirstConnection = min(TimeGenerated),
     LastConnection = max(TimeGenerated)
-    by DeviceName, AccountName, RemotePort
+    by DeviceName, InitiatingProcessAccountName, RemotePort
 | extend
     Severity = "High",
     ThreatType = "C2 Communication on Non-Standard Port",
@@ -282,6 +286,7 @@ DeviceNetworkEvents
 //          "Microsoft SharePoint/16.0" as its C2 User-Agent.
 // False Positives: Legitimate SharePoint Online sync client, OneDrive.
 // Threshold: Any match from non-Microsoft process warrants investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
@@ -294,9 +299,9 @@ DeviceNetworkEvents
 )
 | where InitiatingProcessFolderPath !startswith "C:\\Program Files\\"
     and InitiatingProcessFolderPath !startswith "C:\\Program Files (x86)\\"
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessFolderPath,
-    RemoteIP, RemotePort, RemoteUrl, AdditionalFields
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, RemoteIP, RemotePort, RemoteUrl,
+    AdditionalFields, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Spoofed SharePoint User-Agent C2",
@@ -313,14 +318,15 @@ DeviceNetworkEvents
 // False Positives: Legitimate document archival workflows,
 //                  backup scripts creating document archives.
 // Threshold: Correlate with subsequent extraction and execution events.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where ActionType == "FileCreated"
 | where FileName matches regex @"\.(pdf|doc|docx|xls|xlsx|ppt|pptx|rtf)\.(zip|rar|7z|tar|gz)$"
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, FolderPath, FileSize,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, FileSize, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "Spearphishing Double Extension Archive",
@@ -337,6 +343,7 @@ DeviceFileEvents
 //          extracted and the payload is executed.
 // False Positives: Legitimate software distributed as ZIP archives.
 // Threshold: Correlate with masquerading or sideloading indicators.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -344,9 +351,9 @@ DeviceFileEvents
 | where FileName endswith ".exe" or FileName endswith ".dll"
 | where FolderPath has "Users" and FolderPath !has "Program Files"
 | where InitiatingProcessFileName in~ ("explorer.exe", "7zFM.exe", "7z.exe", "WinRAR.exe", "powershell.exe")
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, FolderPath, FileSize,
-    InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, FileSize, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "Executable Extracted to User Directory",

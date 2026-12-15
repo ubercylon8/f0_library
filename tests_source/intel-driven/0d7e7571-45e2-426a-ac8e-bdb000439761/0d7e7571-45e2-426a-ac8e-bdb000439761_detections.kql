@@ -2,6 +2,7 @@
 // Detection Rules — Nightmare-Eclipse RedSun Primitive Chain
 // UUID: 0d7e7571-45e2-426a-ac8e-bdb000439761
 // Format: Microsoft Sentinel / Defender Advanced Hunting KQL
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =====================================================================
 // These queries detect the RedSun technique family broadly — they do NOT
 // key off test artifacts (UUID in path, "F0RT1KA" in provider name). A
@@ -28,7 +29,9 @@ DeviceRegistryEvents
     "Dropbox.exe", "GoogleDriveFS.exe", "iCloudDrive.exe", "BoxDrive.exe",
     "svchost.exe", "explorer.exe"
 ))
-| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine, RegistryKey, RegistryValueName, RegistryValueData
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, RegistryKey, RegistryValueName, RegistryValueData,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ---------------------------------------------------------------------
 // Detection 2 — Enumeration of \Device\HarddiskVolumeShadowCopy* from
@@ -44,7 +47,9 @@ DeviceEvents
 | where ActionType in ("ObjectAccessed", "OtherEvents")
 | where AdditionalFields has_any ("NtOpenDirectoryObject", "NtQueryDirectoryObject", "\\Device\\HarddiskVolumeShadowCopy")
 | where not(InitiatingProcessFileName in~ ("svchost.exe", "VSSVC.exe", "vssadmin.exe", "wbengine.exe", "DbgSvc.exe"))
-| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine, ActionType, AdditionalFields
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ActionType, AdditionalFields, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ---------------------------------------------------------------------
 // Detection 3 — Batch oplock request (FSCTL_REQUEST_BATCH_OPLOCK) from
@@ -64,7 +69,9 @@ DeviceEvents
     "MsMpEng.exe", "dfsrs.exe", "wbengine.exe", "robocopy.exe",
     "svchost.exe", "VSSVC.exe", "ShareEx.exe"
 ))
-| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine, FolderPath, FileName, AdditionalFields
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, FolderPath, FileName, AdditionalFields,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ---------------------------------------------------------------------
 // Detection 4 — Mount-point reparse point created by non-system process
@@ -85,7 +92,9 @@ DeviceFileEvents
     "vssadmin.exe", "wbengine.exe", "svchost.exe",
     "TrustedInstaller.exe", "msiexec.exe", "InstallAgent.exe"
 ))
-| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine, FolderPath, FileName, AdditionalFields
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, FolderPath, FileName, AdditionalFields,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ---------------------------------------------------------------------
 // Detection 5 — High-rate FILE_SUPERSEDE loop against a single target
@@ -99,7 +108,8 @@ DeviceFileEvents
 DeviceFileEvents
 | where Timestamp > ago(5m)
 | where ActionType in ("FileCreated", "FileDeleted", "FileModified")
-| summarize EventCount = count(), distinctActions = make_set(ActionType), FirstSeen = min(Timestamp), LastSeen = max(Timestamp)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1),
+    EventCount = count(), distinctActions = make_set(ActionType), FirstSeen = min(Timestamp), LastSeen = max(Timestamp)
     by DeviceName, InitiatingProcessFileName, InitiatingProcessId, FolderPath, FileName
 | where EventCount > 15
 | where array_length(distinctActions) >= 2
@@ -110,7 +120,9 @@ DeviceFileEvents
     "excel.exe", "winword.exe", "powerpnt.exe",
     "OneDrive.exe", "MsMpEng.exe"
 ))
-| project FirstSeen, LastSeen, WindowSec, EventCount, DeviceName, InitiatingProcessFileName, FolderPath, FileName
+| project Timestamp, DeviceId, ReportId, DeviceName, FirstSeen, LastSeen, WindowSec, EventCount,
+    InitiatingProcessFileName, FolderPath, FileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 
 // ---------------------------------------------------------------------
 // Detection 6 — EICAR drop inside a Cloud Files sync-root directory
@@ -132,4 +144,5 @@ DeviceFileEvents
 ) on DeviceName
 | where FolderPath startswith SyncRootPath
 | where (Timestamp - RegTime) between (0s .. 5m)
-| project Timestamp, DeviceName, FolderPath, FileName, SyncRootPath, RegTime, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, FolderPath, FileName, SyncRootPath, RegTime,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1

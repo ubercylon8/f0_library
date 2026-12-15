@@ -16,6 +16,7 @@
 // False Positives: Legitimate Azure administrators using Storage Explorer,
 //                  automated backup tools accessing Azure configurations
 // Threshold: Alert on any match; tune based on environment
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -33,18 +34,10 @@ DeviceFileEvents
     ThreatType = "CloudCredentialReconnaissance",
     MitreAttack = "T1083,T1018",
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284"
-| project
-    Timestamp,
-    DeviceName,
-    AccountName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    FolderPath,
-    FileName,
-    ActionType,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, FolderPath, FileName, ActionType,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    SHA1
 
 // ============================================================
 // Detection 2: Azure CLI Credential File Access
@@ -56,6 +49,7 @@ DeviceFileEvents
 //          be harvested for cloud account compromise
 // False Positives: Azure CLI legitimate operations, IDE plugins
 // Threshold: Alert on any access from non-az.exe processes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -74,18 +68,10 @@ DeviceFileEvents
     ThreatType = "CloudCredentialTheft",
     MitreAttack = "T1552.001",
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284"
-| project
-    Timestamp,
-    DeviceName,
-    AccountName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    FolderPath,
-    FileName,
-    ActionType,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, FolderPath, FileName, ActionType,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    SHA1
 
 // ============================================================
 // Detection 3: Data Staging and Compression Detection
@@ -97,6 +83,7 @@ DeviceFileEvents
 //          high-value file types commonly targeted for exfiltration
 // False Positives: Legitimate backup scripts, developer archiving
 // Threshold: Alert when archive contains sensitive file extensions
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -114,16 +101,9 @@ DeviceProcessEvents
     ThreatType = "DataStagingForExfiltration",
     MitreAttack = "T1560.001,T1074.001",
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284"
-| project
-    Timestamp,
-    DeviceName,
-    AccountName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 
 // ============================================================
 // Detection 4: High-Volume File Enumeration
@@ -135,6 +115,7 @@ DeviceProcessEvents
 //          across user directories indicating data discovery for exfiltration
 // False Positives: IT administration scripts, legitimate file searches
 // Threshold: 3+ occurrences in 10-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -145,28 +126,21 @@ DeviceProcessEvents
 | where ProcessCommandLine has_any (
     "Documents", "Desktop", "Downloads", "AppData", "ProgramData"
 )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     EnumerationCount = count(),
     CommandLines = make_set(ProcessCommandLine),
     FirstSeen = min(Timestamp),
     LastSeen = max(Timestamp)
-    by DeviceName, AccountName, bin(Timestamp, 10m)
+    by DeviceName, AccountName, TimeWindow = bin(Timestamp, 10m)
 | where EnumerationCount >= 3
 | extend
     Severity = "Medium",
     ThreatType = "DataDiscoveryForExfiltration",
     MitreAttack = "T1083",
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284"
-| project
-    FirstSeen,
-    LastSeen,
-    DeviceName,
-    AccountName,
-    EnumerationCount,
-    CommandLines,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FirstSeen, LastSeen, AccountName,
+    EnumerationCount, CommandLines, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection 5: Process Masquerading - conhost.exe from Unusual Location
@@ -178,6 +152,7 @@ DeviceProcessEvents
 //          non-standard locations, indicating process masquerading
 // False Positives: Very rare - conhost.exe should only run from System32
 // Threshold: Alert on any match
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -191,20 +166,9 @@ DeviceProcessEvents
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284",
     ExpectedPath = "C:\\Windows\\System32\\conhost.exe",
     ActualPath = FolderPath
-| project
-    Timestamp,
-    DeviceName,
-    AccountName,
-    FileName,
-    FolderPath,
-    ExpectedPath,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessFolderPath,
-    SHA256,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ExpectedPath, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    SHA256, Severity, ThreatType, MitreAttack, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // Detection 6: Suspicious Data Exfiltration Artifacts in User-Writable Directories
@@ -216,6 +180,7 @@ DeviceProcessEvents
 //          attacks in user-writable staging directories
 // False Positives: Legitimate backup tools, administrative scripts
 // Threshold: Alert on creation of known malicious artifact patterns
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -232,19 +197,9 @@ DeviceFileEvents
     ThreatType = "DataExfiltrationArtifacts",
     MitreAttack = "T1020,T1041,T1486,T1055",
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284"
-| project
-    Timestamp,
-    DeviceName,
-    AccountName,
-    FileName,
-    FolderPath,
-    ActionType,
-    FileSize,
-    SHA256,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, ActionType, FileSize, SHA256, InitiatingProcessFileName, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // Detection 7: Ransom Note Creation Detection
@@ -255,6 +210,7 @@ DeviceFileEvents
 // Purpose: Detects creation of files with common ransom note naming patterns
 // False Positives: Security research, penetration testing
 // Threshold: Alert on any match
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -267,18 +223,9 @@ DeviceFileEvents
     ThreatType = "RansomNoteCreation",
     MitreAttack = "T1486",
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284"
-| project
-    Timestamp,
-    DeviceName,
-    AccountName,
-    FileName,
-    FolderPath,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    SHA256,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // Detection 8: Encryption Behavioral Indicators - File Extension Changes
@@ -290,35 +237,29 @@ DeviceFileEvents
 //          indicating ransomware-like file encryption activity
 // False Positives: Legitimate encryption tools like GPG, 7-Zip encryption
 // Threshold: 5+ .encrypted files created within 5 minutes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
 | where Timestamp > ago(24h)
 | where ActionType == "FileCreated"
 | where FileName endswith ".encrypted" or FileName endswith ".enc" or FileName endswith ".locked"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     EncryptedFileCount = count(),
     AffectedFiles = make_set(FileName),
     FirstEncryption = min(Timestamp),
     LastEncryption = max(Timestamp)
-    by DeviceName, AccountName, InitiatingProcessFileName, bin(Timestamp, 5m)
+    by DeviceName, InitiatingProcessAccountName, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 5m)
 | where EncryptedFileCount >= 5
 | extend
     Severity = "Critical",
     ThreatType = "RansomwareEncryption",
     MitreAttack = "T1486",
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284"
-| project
-    FirstEncryption,
-    LastEncryption,
-    DeviceName,
-    AccountName,
-    InitiatingProcessFileName,
-    EncryptedFileCount,
-    AffectedFiles,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FirstEncryption, LastEncryption,
+    InitiatingProcessAccountName, InitiatingProcessFileName, EncryptedFileCount, AffectedFiles,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection 9: Environment Variable Reconnaissance for Cloud Credentials
@@ -330,6 +271,7 @@ DeviceFileEvents
 //          variables that may contain cloud credentials or connection strings
 // False Positives: Legitimate DevOps scripts, cloud deployment automation
 // Threshold: Alert when accessing 3+ Azure-related env vars
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -348,16 +290,9 @@ DeviceProcessEvents
     ThreatType = "CloudCredentialEnumeration",
     MitreAttack = "T1082,T1552.001",
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284"
-| project
-    Timestamp,
-    DeviceName,
-    AccountName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 
 // ============================================================
 // Detection 10: Multi-Phase Exfiltration Correlation Query
@@ -369,6 +304,7 @@ DeviceProcessEvents
 //          and encryption - to detect coordinated exfiltration attacks
 // False Positives: Very rare when all phases detected together
 // Threshold: Alert when 3+ phases detected within 30-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let AzureRecon = DeviceFileEvents
@@ -379,7 +315,7 @@ let AzureRecon = DeviceFileEvents
     ReconEvents = count(),
     ReconFirstSeen = min(Timestamp),
     ReconLastSeen = max(Timestamp)
-    by DeviceName, AccountName;
+    by DeviceName, InitiatingProcessAccountName;
 
 let DataStaging = DeviceFileEvents
 | where Timestamp > ago(1h)
@@ -389,7 +325,7 @@ let DataStaging = DeviceFileEvents
     StagingEvents = count(),
     StagingFirstSeen = min(Timestamp),
     StagingLastSeen = max(Timestamp)
-    by DeviceName, AccountName;
+    by DeviceName, InitiatingProcessAccountName;
 
 let EncryptionActivity = DeviceFileEvents
 | where Timestamp > ago(1h)
@@ -398,22 +334,22 @@ let EncryptionActivity = DeviceFileEvents
     EncryptionEvents = count(),
     EncryptionFirstSeen = min(Timestamp),
     EncryptionLastSeen = max(Timestamp)
-    by DeviceName, AccountName;
+    by DeviceName, InitiatingProcessAccountName;
 
 let ProcessMasquerade = DeviceProcessEvents
 | where Timestamp > ago(1h)
 | where FileName =~ "conhost.exe"
 | where not(FolderPath startswith "C:\\Windows\\System32")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     MasqueradeEvents = count(),
     MasqueradeFirstSeen = min(Timestamp),
     MasqueradeLastSeen = max(Timestamp)
-    by DeviceName, AccountName;
+    by DeviceName, InitiatingProcessAccountName;
 
 AzureRecon
-| join kind=inner (DataStaging) on DeviceName, AccountName
-| join kind=inner (EncryptionActivity) on DeviceName, AccountName
-| join kind=leftouter (ProcessMasquerade) on DeviceName, AccountName
+| join kind=inner (DataStaging) on DeviceName, InitiatingProcessAccountName
+| join kind=inner (EncryptionActivity) on DeviceName, InitiatingProcessAccountName
+| join kind=leftouter (ProcessMasquerade) on DeviceName, InitiatingProcessAccountName
 | extend
     TotalPhases = iff(ReconEvents > 0, 1, 0) +
                   iff(StagingEvents > 0, 1, 0) +
@@ -428,20 +364,10 @@ AzureRecon
     AttackDuration = datetime_diff('minute',
         max_of(ReconLastSeen, StagingLastSeen, EncryptionLastSeen),
         min_of(ReconFirstSeen, StagingFirstSeen, EncryptionFirstSeen))
-| project
-    DeviceName,
-    AccountName,
-    TotalPhases,
-    ReconEvents,
-    StagingEvents,
-    EncryptionEvents,
-    MasqueradeEvents,
-    AttackDuration,
-    ReconFirstSeen,
-    EncryptionLastSeen,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, TotalPhases,
+    ReconEvents, StagingEvents, EncryptionEvents, MasqueradeEvents, AttackDuration, ReconFirstSeen,
+    EncryptionLastSeen, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection 11: Browser Local Storage Access for Cloud Credentials
@@ -453,6 +379,7 @@ AzureRecon
 //          that may contain cached Azure portal authentication tokens
 // False Positives: Browser cleanup scripts, forensic tools
 // Threshold: Alert on PowerShell accessing browser storage with Azure focus
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -470,18 +397,10 @@ DeviceFileEvents
     ThreatType = "BrowserCredentialHarvesting",
     MitreAttack = "T1552.001,T1539",
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284"
-| project
-    Timestamp,
-    DeviceName,
-    AccountName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    FolderPath,
-    FileName,
-    ActionType,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, FolderPath, FileName, ActionType,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    SHA1
 
 // ============================================================
 // Detection 12: Registry Access for Azure Storage Connections
@@ -493,6 +412,7 @@ DeviceFileEvents
 //          and Azure-related connection configuration entries
 // False Positives: Azure CLI operations, legitimate admin tasks
 // Threshold: Alert on PowerShell registry access to Azure keys
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceRegistryEvents
@@ -508,18 +428,10 @@ DeviceRegistryEvents
     ThreatType = "CloudConfigurationReconnaissance",
     MitreAttack = "T1012,T1552.002",
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284"
-| project
-    Timestamp,
-    DeviceName,
-    AccountName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    RegistryKey,
-    RegistryValueName,
-    ActionType,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, RegistryKey, RegistryValueName,
+    ActionType, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // ============================================================
 // Detection 13: PowerShell ExecutionPolicy Bypass
@@ -531,6 +443,7 @@ DeviceRegistryEvents
 //          a common technique for running malicious scripts
 // False Positives: Legitimate automation, software installers
 // Threshold: Correlate with other suspicious indicators
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -550,14 +463,6 @@ DeviceProcessEvents
     ThreatType = "MaliciousScriptExecution",
     MitreAttack = "T1059.001",
     TestID = "4b4bd24c-fff5-4de8-982e-6d0fa5e22284"
-| project
-    Timestamp,
-    DeviceName,
-    AccountName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1

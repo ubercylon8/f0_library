@@ -29,6 +29,7 @@
 // False Positives: Developers testing tailcat locally (rare). Tune by
 //   excluding known admin workstations or approved tailcat deployments.
 // Threshold: Any single occurrence should alert.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "tailcat.exe" or FileName =~ "tailcat"
@@ -38,9 +39,10 @@ DeviceProcessEvents
     ThreatType = "UnauthenticatedEncryptedC2Listener",
     MitreAttack = "T1572, T1021.004",
     TestID = "c37d6a01-3934-4e72-9cb1-3dae284b937b"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    ProcessId, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, ProcessId,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    SHA1
 
 
 // ============================================================
@@ -59,6 +61,7 @@ DeviceProcessEvents
 //   (winget.exe, msiexec.exe, apt, dnf) and sanctioned install paths.
 // Threshold: Any occurrence on a host without an approved Tailscale
 //   deployment should alert.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let SuspiciousPaths = dynamic([
     "\\Temp\\", "\\AppData\\", "\\Users\\Public\\", "\\ProgramData\\",
@@ -72,9 +75,9 @@ union DeviceFileEvents, DeviceProcessEvents
     ThreatType = "IngressToolTransferTailcat",
     MitreAttack = "T1105",
     TestID = "c37d6a01-3934-4e72-9cb1-3dae284b937b"
-| project TimeGenerated, DeviceName, ActionType, FileName, FolderPath,
-    SHA256, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, FileName, FolderPath, SHA256,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================
@@ -92,6 +95,7 @@ union DeviceFileEvents, DeviceProcessEvents
 //   Tune by excluding sanctioned admin subnets/accounts.
 // Threshold: Alert when the requesting process is NOT a browser or a known
 //   package manager (scripted/runtime fetch is the attacker pattern).
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where RemoteUrl has "github.com"
@@ -103,9 +107,9 @@ DeviceNetworkEvents
     ThreatType = "IngressToolTransferTailcatDownload",
     MitreAttack = "T1105",
     TestID = "c37d6a01-3934-4e72-9cb1-3dae284b937b"
-| project TimeGenerated, DeviceName, RemoteUrl, RemoteIP, RemotePort,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteUrl, RemoteIP, RemotePort,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -125,6 +129,7 @@ DeviceNetworkEvents
 //   the control-plane hostnames are shared, so host scoping is the
 //   correct tuning dimension, NOT domain exclusion.
 // Threshold: Any occurrence on a non-allowlisted host should alert.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 union
     (DeviceNetworkEvents
@@ -139,9 +144,9 @@ union
     ThreatType = "EncryptedC2TunnelDERP",
     MitreAttack = "T1572",
     TestID = "c37d6a01-3934-4e72-9cb1-3dae284b937b"
-| project TimeGenerated, DeviceName, Indicator, RemoteIP, RemotePort,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, Indicator, RemoteIP, RemotePort,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -159,6 +164,7 @@ union
 //   SSH uses the tailscaled daemon, not ephemeral ssh.exe children of a
 //   standalone binary. Tune by excluding sanctioned tailcat hosts.
 // Threshold: Any single occurrence should alert.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName in~ ("ssh.exe", "scp.exe", "sftp.exe", "ssh", "scp", "sftp")
@@ -169,9 +175,9 @@ DeviceProcessEvents
     ThreatType = "ProxyCommandTunnelChildProcess",
     MitreAttack = "T1572, T1021.004, T1041",
     TestID = "c37d6a01-3934-4e72-9cb1-3dae284b937b"
-| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -188,6 +194,7 @@ DeviceProcessEvents
 // False Positives: Developers moving files with tailcat (rare in enterprise).
 //   Tune via sanctioned tailcat host allowlist.
 // Threshold: Any occurrence of tailcat cp/recv on a non-allowlisted host.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where (FileName has "tailcat"
@@ -200,9 +207,9 @@ DeviceProcessEvents
     ThreatType = "ExfiltrationOverEncryptedTunnel",
     MitreAttack = "T1005, T1041",
     TestID = "c37d6a01-3934-4e72-9cb1-3dae284b937b"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================
@@ -219,6 +226,7 @@ DeviceProcessEvents
 // version or path.
 // False Positives: Effectively none outside sanctioned tailcat evaluation.
 // Threshold: score >= 3 (all three indicators on one device in the window).
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let Window = 1h;
 let ToolTransfer =
@@ -236,7 +244,8 @@ let DerpEgress =
     DeviceNetworkEvents
     | where TimeGenerated > ago(Window)
     | where RemoteUrl has_any ("tailscale.com", "ipn.dev", "tailcat.dev")
-    | summarize DerpEgress = 1 by DeviceId;
+    | summarize arg_max(Timestamp, ReportId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+        DerpEgress = 1 by DeviceId;
 ToolTransfer
 | join kind=inner TunnelUse on DeviceId
 | join kind=inner DerpEgress on DeviceId
@@ -247,4 +256,5 @@ ToolTransfer
     ThreatType = "KothamineTailcatKillChain",
     MitreAttack = "T1105, T1572, T1041",
     TestID = "c37d6a01-3934-4e72-9cb1-3dae284b937b"
-| project DeviceName, DeviceId, Score, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, Score, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

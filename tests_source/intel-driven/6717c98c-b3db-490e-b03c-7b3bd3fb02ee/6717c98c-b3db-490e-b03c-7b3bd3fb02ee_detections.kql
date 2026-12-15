@@ -34,19 +34,20 @@
 // Purpose: Detects rapid creation of large numbers of files in user directories
 // False Positives: Software installations, development build processes, backup operations
 // Threshold: 150 files per minute with 5+ unique extensions
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
 | where ActionType == "FileCreated"
 | where Timestamp > ago(1h)
 | where FolderPath has_any ("Users\\", "Documents\\", "Desktop\\")
-| summarize
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     CreatedCount = count(),
     UniqueExtensions = dcount(tostring(split(FileName, ".")[-1])),
     Extensions = make_set(tostring(split(FileName, ".")[-1])),
     FirstFile = min(Timestamp),
     LastFile = max(Timestamp)
-by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine, bin(Timestamp, 1m)
+by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine, TimeWindow = bin(Timestamp, 1m)
 | where CreatedCount > 150
 | where UniqueExtensions >= 5
 | where InitiatingProcessFileName !in ("msedge.exe", "msedgewebview2.exe", "sdxhelper.exe", "explorer.exe", "onedrivesetup.exe", "OneDrive.exe", "Teams.exe")
@@ -55,7 +56,9 @@ by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine
     ThreatType = "Ransomware-MassFileCreation",
     MitreAttack = "T1005",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project Timestamp, DeviceName, DeviceId, InitiatingProcessFileName, CreatedCount, UniqueExtensions, Extensions, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, CreatedCount,
+    UniqueExtensions, Extensions, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -66,6 +69,7 @@ by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine
 // Purpose: Detects WinRAR usage with arguments typical of data staging/exfiltration
 // False Positives: Legitimate backup operations using WinRAR
 // Threshold: Any match with exfiltration-style naming or arguments
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -84,7 +88,9 @@ DeviceProcessEvents
     ThreatType = "Ransomware-DataStaging",
     MitreAttack = "T1560.001",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project Timestamp, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName, Severity, ThreatType, MitreAttack, HasExfilNaming
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, HasExfilNaming,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -95,6 +101,7 @@ DeviceProcessEvents
 // Purpose: Detects large-scale deletion of document files (ransomware preparation)
 // False Positives: Legitimate cleanup operations, migration projects
 // Threshold: 50+ document files deleted within 3 hours
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -102,12 +109,12 @@ DeviceFileEvents
 | where Timestamp > ago(3h)
 | where FileName has_any (".docx", ".xlsx", ".pdf", ".txt", ".csv", ".sql", ".bak", ".ppt", ".doc", ".zip")
 | where FolderPath has_any ("Users\\", "Documents\\", "Desktop\\")
-| summarize
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     DeletedCount = count(),
     DeletedExtensions = make_set(tostring(split(FileName, ".")[-1])),
     AffectedDirectories = dcount(FolderPath),
     SampleFiles = take_any(FileName, 5)
-by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine, bin(Timestamp, 30m)
+by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine, TimeWindow = bin(Timestamp, 30m)
 | where DeletedCount > 50
 | where array_length(DeletedExtensions) >= 3
 | extend
@@ -115,7 +122,9 @@ by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine
     ThreatType = "Ransomware-MassDeletion",
     MitreAttack = "T1490",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project Timestamp, DeviceName, DeviceId, InitiatingProcessFileName, DeletedCount, DeletedExtensions, AffectedDirectories, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, DeletedCount,
+    DeletedExtensions, AffectedDirectories, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -126,19 +135,20 @@ by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine
 // Purpose: Detects files being encrypted with .safepay extension
 // False Positives: None expected - highly specific to SafePay ransomware
 // Threshold: 10+ files with .safepay extension
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
 | where ActionType == "FileCreated"
 | where Timestamp > ago(1h)
 | where FileName endswith ".safepay"
-| summarize
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     EncryptedCount = count(),
     OriginalExtensions = make_set(tostring(split(replace_string(FileName, ".safepay", ""), ".")[-1])),
     FirstEncrypted = min(Timestamp),
     LastEncrypted = max(Timestamp),
     AffectedFolders = make_set(FolderPath, 10)
-by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName, bin(Timestamp, 5m)
+by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName, TimeWindow = bin(Timestamp, 5m)
 | where EncryptedCount > 10
 | extend
     EncryptionDuration = datetime_diff('second', LastEncrypted, FirstEncrypted),
@@ -146,7 +156,10 @@ by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine
     ThreatType = "Ransomware-SafePayEncryption",
     MitreAttack = "T1486",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project Timestamp, DeviceName, DeviceId, AccountName, InitiatingProcessFileName, EncryptedCount, OriginalExtensions, EncryptionDuration, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, EncryptedCount, OriginalExtensions, EncryptionDuration, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 
 // ============================================================
@@ -157,6 +170,7 @@ by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine
 // Purpose: Detects creation of ransom note files with typical naming patterns
 // False Positives: Security testing, documentation about ransomware
 // Threshold: Any match with ransomware-related filenames
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -170,7 +184,9 @@ DeviceFileEvents
     ThreatType = "Ransomware-RansomNote",
     MitreAttack = "T1486",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project Timestamp, DeviceName, DeviceId, AccountName, FolderPath, FileName, InitiatingProcessFileName, InitiatingProcessCommandLine, IsSafePay, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FolderPath,
+    FileName, InitiatingProcessFileName, InitiatingProcessCommandLine, IsSafePay, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================
@@ -181,13 +197,14 @@ DeviceFileEvents
 // Purpose: Detects binaries exhibiting ransomware-like file system activity patterns
 // False Positives: Legitimate bulk file operations, build tools
 // Threshold: Combined indicators of file creation, deletion, and suspicious extensions
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
 | where Timestamp > ago(1h)
 | where InitiatingProcessFileName endswith ".exe"
 | where ActionType in ("FileCreated", "FileDeleted", "FileModified")
-| summarize
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     CreatedFiles = countif(ActionType == "FileCreated"),
     DeletedFiles = countif(ActionType == "FileDeleted"),
     ModifiedFiles = countif(ActionType == "FileModified"),
@@ -197,7 +214,7 @@ DeviceFileEvents
     RansomNotes = countif(FileName has_any ("readme", "ransom", "decrypt")),
     StartTime = min(Timestamp),
     EndTime = max(Timestamp)
-by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath, AccountName
+by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath, InitiatingProcessAccountName
 | where (CreatedFiles > 50 and DeletedFiles > 30) or SafePayFiles > 5 or RansomNotes > 0
 | where UniqueDirectories > 10
 | extend
@@ -208,7 +225,10 @@ by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine
     ThreatType = "Ransomware-BehaviorPattern",
     MitreAttack = "T1486,T1005,T1083",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project Timestamp=StartTime, DeviceName, DeviceId, AccountName, InitiatingProcessFileName, InitiatingProcessFolderPath, CreatedFiles, DeletedFiles, SafePayFiles, RansomNotes, UniqueDirectories, TotalOperations, DurationSeconds, Severity, ThreatType, MitreAttack
+| project DeviceId, ReportId, DeviceName, Timestamp=StartTime, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, CreatedFiles, DeletedFiles,
+    SafePayFiles, RansomNotes, UniqueDirectories, TotalOperations, DurationSeconds, Severity,
+    ThreatType, MitreAttack, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -219,6 +239,7 @@ by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine
 // Purpose: Detects creation of archives with department/exfiltration naming patterns
 // False Positives: Legitimate archiving with similar naming conventions
 // Threshold: 3+ archives with suspicious naming within 10 minutes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -226,13 +247,13 @@ DeviceFileEvents
 | where Timestamp > ago(1h)
 | where (tolower(FileName) endswith ".rar" or tolower(FileName) endswith ".zip" or tolower(FileName) endswith ".7z")
 | where tolower(FileName) has_any ("archive", "data", "exfil", "finance", "hr", "legal", "it", "sales", "executive", "backup", "documents", "desktop")
-| summarize
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     ArchiveCount = count(),
     ArchiveNames = make_set(FileName),
     TotalSize = sum(FileSize),
     FirstArchive = min(Timestamp),
     LastArchive = max(Timestamp)
-by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine, bin(Timestamp, 10m)
+by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine, TimeWindow = bin(Timestamp, 10m)
 | where ArchiveCount >= 3
 | extend
     HasExfilPattern = array_length(set_intersect(ArchiveNames, dynamic(["EXFIL", "Master"]))) > 0,
@@ -240,7 +261,9 @@ by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine
     ThreatType = "Ransomware-DataStaging",
     MitreAttack = "T1560.001",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project Timestamp=FirstArchive, DeviceId, DeviceName, InitiatingProcessFileName, ArchiveCount, ArchiveNames, TotalSize, Severity, ThreatType, MitreAttack
+| project DeviceId, ReportId, DeviceName, Timestamp=FirstArchive, InitiatingProcessFileName,
+    ArchiveCount, ArchiveNames, TotalSize, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -251,6 +274,7 @@ by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine
 // Purpose: Detects Notepad being used to display ransom notes
 // False Positives: Users manually opening files with similar names
 // Threshold: Any match with ransomware-related filename in notepad command line
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -264,7 +288,9 @@ DeviceProcessEvents
     ThreatType = "Ransomware-RansomNoteDisplay",
     MitreAttack = "T1486",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project Timestamp, DeviceName, DeviceId, AccountName, ProcessCommandLine, InitiatingProcessFileName, IsSafePay, NotePath, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, IsSafePay, NotePath, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -275,17 +301,18 @@ DeviceProcessEvents
 // Purpose: Detects rapid enumeration of directory structures
 // False Positives: File indexing, search operations, backup software
 // Threshold: 100+ directory access events within 2 minutes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
 | where Timestamp > ago(1h)
 | where ActionType == "FileCreated" or ActionType == "FileModified"
 | where FolderPath has_any ("Documents", "Finance", "HR", "Legal", "IT", "Sales", "Executive")
-| summarize
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     AccessCount = count(),
     UniqueDirectories = dcount(FolderPath),
     DepartmentFolders = make_set_if(FolderPath, FolderPath has_any ("Finance", "HR", "Legal", "IT", "Sales", "Executive"), 20)
-by DeviceName, DeviceId, InitiatingProcessFileName, bin(Timestamp, 2m)
+by DeviceName, DeviceId, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 2m)
 | where UniqueDirectories > 15
 | where array_length(DepartmentFolders) >= 3
 | extend
@@ -293,7 +320,9 @@ by DeviceName, DeviceId, InitiatingProcessFileName, bin(Timestamp, 2m)
     ThreatType = "Ransomware-DirectoryDiscovery",
     MitreAttack = "T1083",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project Timestamp, DeviceName, DeviceId, InitiatingProcessFileName, UniqueDirectories, DepartmentFolders, AccessCount, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, UniqueDirectories,
+    DepartmentFolders, AccessCount, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -304,6 +333,7 @@ by DeviceName, DeviceId, InitiatingProcessFileName, bin(Timestamp, 2m)
 // Purpose: Correlates multiple ransomware indicators for high-confidence detection
 // False Positives: Very unlikely - requires multiple specific indicators
 // Threshold: 2+ ransomware indicators from same process within 30 minutes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let MassFileCreation =
@@ -311,7 +341,8 @@ let MassFileCreation =
     | where ActionType == "FileCreated"
     | where Timestamp > ago(1h)
     | where FolderPath has_any ("Users\\", "Documents\\", "Desktop\\")
-    | summarize CreatedFiles = count() by DeviceName, DeviceId, InitiatingProcessFileName, bin(Timestamp, 30m)
+    | summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+        CreatedFiles = count() by DeviceName, DeviceId, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 30m)
     | where CreatedFiles > 100
     | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "MassCreation", Count = CreatedFiles;
 
@@ -320,7 +351,8 @@ let MassFileDeletion =
     | where ActionType == "FileDeleted"
     | where Timestamp > ago(1h)
     | where FileName has_any (".docx", ".xlsx", ".pdf", ".txt", ".csv")
-    | summarize DeletedFiles = count() by DeviceName, DeviceId, InitiatingProcessFileName, bin(Timestamp, 30m)
+    | summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+        DeletedFiles = count() by DeviceName, DeviceId, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 30m)
     | where DeletedFiles > 30
     | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "MassDeletion", Count = DeletedFiles;
 
@@ -329,7 +361,8 @@ let SafePayEncryption =
     | where ActionType == "FileCreated"
     | where Timestamp > ago(1h)
     | where FileName endswith ".safepay"
-    | summarize SafePayFiles = count() by DeviceName, DeviceId, InitiatingProcessFileName, bin(Timestamp, 30m)
+    | summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+        SafePayFiles = count() by DeviceName, DeviceId, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 30m)
     | where SafePayFiles > 0
     | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "SafePayEncryption", Count = SafePayFiles;
 
@@ -338,7 +371,8 @@ let ArchiveCreation =
     | where ActionType == "FileCreated"
     | where Timestamp > ago(1h)
     | where FileName endswith ".rar" and FileName has_any ("Archive", "EXFIL", "Data")
-    | summarize Archives = count() by DeviceName, DeviceId, InitiatingProcessFileName, bin(Timestamp, 30m)
+    | summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+        Archives = count() by DeviceName, DeviceId, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 30m)
     | where Archives >= 3
     | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "SuspiciousArchives", Count = Archives;
 
@@ -347,12 +381,15 @@ let RansomNoteCreation =
     | where ActionType == "FileCreated"
     | where Timestamp > ago(1h)
     | where FileName has_any ("readme_safepay", "ransom", "decrypt")
-    | summarize RansomNotes = count() by DeviceName, DeviceId, InitiatingProcessFileName, bin(Timestamp, 30m)
+    | summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+        RansomNotes = count() by DeviceName, DeviceId, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 30m)
     | where RansomNotes > 0
-    | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "RansomNote", Count = RansomNotes;
+    | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "RansomNote",
+        Count = RansomNotes, Timestamp, ReportId, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 
 union MassFileCreation, MassFileDeletion, SafePayEncryption, ArchiveCreation, RansomNoteCreation
-| summarize
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     Indicators = make_set(Indicator),
     IndicatorCount = dcount(Indicator),
     TotalCount = sum(Count)
@@ -365,7 +402,9 @@ by DeviceName, DeviceId, InitiatingProcessFileName
     ThreatType = "Ransomware-MultiPhaseCorrelation",
     MitreAttack = "T1486,T1560.001,T1490",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project DeviceName, DeviceId, InitiatingProcessFileName, Indicators, IndicatorCount, TotalCount, HasEncryption, HasRansomNote, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, Indicators,
+    IndicatorCount, TotalCount, HasEncryption, HasRansomNote, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -376,6 +415,7 @@ by DeviceName, DeviceId, InitiatingProcessFileName
 // Purpose: Detects binaries dropped to C:\F0 directory (F0RT1KA test staging)
 // False Positives: Legitimate F0RT1KA security testing
 // Threshold: Any executable file created in C:\F0
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -390,7 +430,9 @@ DeviceFileEvents
     ThreatType = "BinaryDrop-F0Directory",
     MitreAttack = "T1105",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project Timestamp, DeviceName, DeviceId, AccountName, FolderPath, FileName, FileSize, InitiatingProcessFileName, IsWinRAR, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FolderPath,
+    FileName, FileSize, InitiatingProcessFileName, IsWinRAR, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================
@@ -401,6 +443,7 @@ DeviceFileEvents
 // Purpose: Generate complete timeline of SafePay-related activity for investigation
 // False Positives: N/A - Hunting query for investigation
 // Threshold: N/A
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let TargetDevice = ""; // Set specific device name or leave empty for all
@@ -425,14 +468,16 @@ DeviceFileEvents
         ActionType == "FileDeleted", "FileDeletion",
         "Other"
     )
-| summarize
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     EventCount = count(),
     FirstSeen = min(Timestamp),
     LastSeen = max(Timestamp),
     SampleFiles = take_any(FileName, 5)
-by DeviceName, DeviceId, InitiatingProcessFileName, EventCategory, bin(Timestamp, 1m)
+by DeviceName, DeviceId, InitiatingProcessFileName, EventCategory, TimeWindow = bin(Timestamp, 1m)
 | order by FirstSeen asc
 | extend
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee",
     QueryType = "HuntingTimeline"
-| project Timestamp=FirstSeen, DeviceName, DeviceId, InitiatingProcessFileName, EventCategory, EventCount, LastSeen, SampleFiles
+| project DeviceId, ReportId, DeviceName, Timestamp=FirstSeen, InitiatingProcessFileName,
+    EventCategory, EventCount, LastSeen, SampleFiles, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1

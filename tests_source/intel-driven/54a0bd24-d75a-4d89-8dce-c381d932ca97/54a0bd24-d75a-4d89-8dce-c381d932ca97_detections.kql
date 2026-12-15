@@ -54,6 +54,7 @@ Syslog
 // False Positives: Package manager installations (apt, yum, dnf), system
 //   updates. Tune by excluding known package manager parent processes.
 // Threshold: Any single event outside package management context
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceFileEvents
 | where TimeGenerated > ago(24h)
@@ -69,16 +70,17 @@ DeviceFileEvents
     "dpkg", "rpm", "apt", "apt-get", "yum", "dnf", "zypper",
     "pacman", "pip", "pip3", "make", "install", "ldconfig"
 )
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName
+| project TimeGenerated, DeviceName, FileName, FolderPath, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Suspicious Shared Library Drop",
     MitreAttack = "T1574.006",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 3: Systemd Service Creation with LD_PRELOAD
@@ -89,6 +91,7 @@ DeviceFileEvents
 //   LD_PRELOAD environment variables. Custom developer services may
 //   occasionally set this for debugging.
 // Threshold: Any single event is significant
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceFileEvents
 | where TimeGenerated > ago(24h)
@@ -103,15 +106,17 @@ DeviceFileEvents
 | where FileName endswith ".service"
 // Exclude known package managers
 | where InitiatingProcessFileName !in~ ("dpkg", "rpm", "apt", "apt-get", "yum", "dnf")
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName
+| project TimeGenerated, DeviceName, FileName, FolderPath, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Suspicious Systemd Service Creation",
     MitreAttack = "T1574.006",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 4: Shell Profile Injection for LD_PRELOAD Persistence
@@ -121,21 +126,24 @@ DeviceFileEvents
 // False Positives: Developers may legitimately modify .bashrc/.profile for
 //   library paths. The key indicator is LD_PRELOAD specifically.
 // Threshold: Any modification adding LD_PRELOAD to profile files
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceFileEvents
 | where TimeGenerated > ago(24h)
 | where ActionType == "FileModified"
 | where FileName in~ (".profile", ".bashrc", ".bash_profile", ".bash_login", ".zshrc", ".zprofile")
     or FolderPath has_any ("/etc/profile.d/", "/etc/profile")
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName
+| project TimeGenerated, DeviceName, FileName, FolderPath, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Shell Profile Modification for Persistence",
     MitreAttack = "T1574.006",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 5: PAM Module Modification or Credential Hooking Indicators
@@ -145,6 +153,7 @@ DeviceFileEvents
 // False Positives: PAM configuration during system updates or security
 //   hardening. Filter by excluding dpkg/rpm parent processes.
 // Threshold: Any single event outside maintenance windows
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceFileEvents
 | where TimeGenerated > ago(24h)
@@ -157,15 +166,17 @@ DeviceFileEvents
     "/usr/lib/security/"
 )
 | where InitiatingProcessFileName !in~ ("dpkg", "rpm", "apt", "apt-get", "yum", "dnf", "pam-auth-update")
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName
+| project TimeGenerated, DeviceName, FileName, FolderPath, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "PAM Module Modification",
     MitreAttack = "T1003.008",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 6: /etc/shadow Access by Non-Standard Process
@@ -176,6 +187,7 @@ DeviceFileEvents
 //   management tools, cron-based backup scripts. Tune by excluding known
 //   legitimate parent processes.
 // Threshold: Any single access from unexpected process
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceFileEvents
 | where TimeGenerated > ago(24h)
@@ -188,14 +200,16 @@ DeviceFileEvents
     "shadow", "nscd", "sssd"
 )
 | project TimeGenerated, DeviceName, ActionType, InitiatingProcessFileName,
-    InitiatingProcessCommandLine, AccountName
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Credential Dumping - Shadow File Access",
     MitreAttack = "T1003.008",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project TimeGenerated, DeviceName, ActionType, InitiatingProcessFileName,
-    InitiatingProcessCommandLine, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 7: Bulk PAM Authentication Failures (Credential Hooking Side Effect)
@@ -236,21 +250,24 @@ Syslog
 // False Positives: Security auditing tools (Lynis, OpenSCAP), system
 //   administrators performing security assessments.
 // Threshold: Any single execution is suspicious in production
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
 | where FileName == "find"
 | where ProcessCommandLine has "-perm"
     and ProcessCommandLine has_any ("-u=s", "/4000", "-4000", "+4000", "-04000", "/6000", "-6000")
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, Timestamp, DeviceId, ReportId, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "SUID Binary Enumeration",
     MitreAttack = "T1548.001",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    InitiatingProcessFileName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 9: SUID Bit Modification on System Binaries
@@ -260,6 +277,7 @@ DeviceProcessEvents
 // False Positives: Extremely rare. Setting SUID on interpreters is almost
 //   never legitimate and represents a critical privilege escalation vector.
 // Threshold: Any single event is critical
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
@@ -272,15 +290,16 @@ DeviceProcessEvents
     "/usr/bin/env", "/usr/bin/awk", "/usr/bin/less",
     "/usr/bin/nano", "/usr/bin/ruby"
 )
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    InitiatingProcessFileName
+| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName,
+    Timestamp, DeviceId, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "SUID Bit Set on System Binary",
     MitreAttack = "T1548.001",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 10: GTFOBins SUID Exploitation Patterns
@@ -290,6 +309,7 @@ DeviceProcessEvents
 // False Positives: Some find -exec patterns are legitimate for file
 //   management. The combination with -p flag or shell invocation is key.
 // Threshold: Any single matching pattern
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
@@ -315,14 +335,16 @@ DeviceProcessEvents
     "perl -e 'exec \"/bin/sh\"'"
 )
 | project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "GTFOBins SUID Exploitation",
     MitreAttack = "T1548.001",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 11: Network Connection Enumeration Comparison (Rootkit Detection)
@@ -333,6 +355,7 @@ DeviceProcessEvents
 // False Positives: Security auditors, incident responders, system admins
 //   troubleshooting connectivity. Context is important.
 // Threshold: Multiple enumeration tools used within 10 minutes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
@@ -343,7 +366,7 @@ DeviceProcessEvents
     "cat /proc/net/tcp", "cat /proc/net/tcp6",
     "lsof -i", "lsof -nP"
 )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     ToolCount = dcount(ProcessCommandLine),
     Commands = make_set(ProcessCommandLine, 10),
     FirstSeen = min(TimeGenerated),
@@ -355,8 +378,9 @@ DeviceProcessEvents
     ThreatType = "Multiple Network Enumeration Tools (Rootkit Verification)",
     MitreAttack = "T1014",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project DeviceName, AccountName, ToolCount, Commands, FirstSeen, LastSeen,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ToolCount, Commands, FirstSeen,
+    LastSeen, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================================
 // QUERY 12: XOR-Encrypted Configuration Files in Suspicious Locations
@@ -366,6 +390,7 @@ DeviceProcessEvents
 // False Positives: Application caches, temporary data files. Focus on
 //   file creation in /tmp, /dev/shm, or hidden directories.
 // Threshold: Files with .bin/.dat extension in temp directories
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceFileEvents
 | where TimeGenerated > ago(24h)
@@ -374,15 +399,17 @@ DeviceFileEvents
 | where FolderPath has_any ("/tmp/", "/var/tmp/", "/dev/shm/", "/.hidden/", "/run/")
 | where FileSize > 100 and FileSize < 100000
 | where InitiatingProcessFileName !in~ ("apt", "dpkg", "rpm", "yum", "dnf")
-| project TimeGenerated, DeviceName, FileName, FolderPath, FileSize,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName
+| project TimeGenerated, DeviceName, FileName, FolderPath, FileSize, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Medium",
     ThreatType = "Suspicious Encrypted Config File",
     MitreAttack = "T1059.004",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project TimeGenerated, DeviceName, FileName, FolderPath, FileSize,
-    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, FileSize,
+    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 13: Crontab Binary Integrity Violation
@@ -392,6 +419,7 @@ DeviceFileEvents
 // False Positives: Package updates replacing crontab. Exclude package
 //   manager parent processes.
 // Threshold: Any modification to crontab binary outside package updates
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceFileEvents
 | where TimeGenerated > ago(24h)
@@ -399,15 +427,17 @@ DeviceFileEvents
 | where FileName == "crontab"
 | where FolderPath has_any ("/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/")
 | where InitiatingProcessFileName !in~ ("dpkg", "rpm", "apt", "apt-get", "yum", "dnf")
-| project TimeGenerated, DeviceName, FileName, FolderPath, ActionType,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName
+| project TimeGenerated, DeviceName, FileName, FolderPath, ActionType, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Crontab Binary Modification (Trojanized Crontab)",
     MitreAttack = "T1059.004",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project TimeGenerated, DeviceName, FileName, FolderPath, ActionType,
-    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, ActionType,
+    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 14: Cryptomining Pool Connection Indicators
@@ -416,6 +446,7 @@ DeviceFileEvents
 // Purpose: Detect network connections to known mining pools (Perfctl)
 // False Positives: Legitimate cryptocurrency mining operations.
 // Threshold: Any connection to known mining pool domains
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(24h)
@@ -426,15 +457,17 @@ DeviceNetworkEvents
     "nanopool.org", "f2pool.com", "2miners.com"
 )
     or RemoteIP has_any ("185.141.27.", "91.215.85.", "45.77.65.")
-| project TimeGenerated, DeviceName, RemoteUrl, RemoteIP, RemotePort,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName
+| project TimeGenerated, DeviceName, RemoteUrl, RemoteIP, RemotePort, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Cryptomining Pool Connection (Perfctl Pattern)",
     MitreAttack = "T1059.004",
     TestID = "54a0bd24-d75a-4d89-8dce-c381d932ca97"
-| project TimeGenerated, DeviceName, RemoteUrl, RemoteIP, RemotePort,
-    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteUrl, RemoteIP, RemotePort,
+    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================================
 // QUERY 15: Combined Behavioral Detection - LD_PRELOAD Attack Chain

@@ -20,6 +20,7 @@
 // False Positives: Legitimate IT admin shortcuts to scripts,
 //                  VBS-based login scripts in network shares.
 // Threshold: Any single match from non-IT user warrants investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -27,9 +28,9 @@ DeviceFileEvents
 | where FileName endswith ".lnk"
 | where FileName matches regex @"(?i)\.(pdf|doc|docx|xls|xlsx|ppt|pptx)\.lnk$"
     or FolderPath has_any ("Downloads", "Desktop", "Documents", "Temp")
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, FolderPath, InitiatingProcessFileName,
-    InitiatingProcessCommandLine, SHA256
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Malicious LNK Delivery",
@@ -45,6 +46,7 @@ DeviceFileEvents
 //          NICECURL's delivery chain ends with wscript.exe running a .vbs file.
 // False Positives: Legitimate enterprise login scripts, VBS-based automation.
 // Threshold: Any match outside known script deployment paths warrants triage.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -53,10 +55,9 @@ DeviceProcessEvents
 | where ProcessCommandLine !startswith "C:\\Windows\\SYSVOL"
     and ProcessCommandLine !has "\\NETLOGON\\"
 | where InitiatingProcessFileName !in~ ("services.exe", "svchost.exe", "mmc.exe")
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    ProcessId, InitiatingProcessId
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, ProcessId, InitiatingProcessId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "VBScript Execution via Script Interpreter",
@@ -73,6 +74,7 @@ DeviceProcessEvents
 //          proceeding with malicious operations.
 // False Positives: Legitimate security monitoring tools, IT inventory scripts.
 // Threshold: Suspicious when originating from wscript/cscript or unknown binaries.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -82,10 +84,9 @@ DeviceProcessEvents
     (FileName in~ ("wscript.exe", "cscript.exe") and ProcessCommandLine has ".vbs")
 )
 | where InitiatingProcessFileName !in~ ("mmc.exe", "services.exe", "svchost.exe", "System")
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    ProcessId
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, ProcessId, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "Security Software Discovery via WMI",
@@ -103,6 +104,7 @@ DeviceProcessEvents
 // False Positives: Developer/admin using curl for API testing,
 //                  CI/CD pipelines using curl for deployments.
 // Threshold: Any match from non-developer context warrants investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -112,10 +114,9 @@ DeviceProcessEvents
     or ProcessCommandLine has_any ("NICECURL", "beacon", "X-Request-ID")
     or (InitiatingProcessFileName in~ ("wscript.exe", "cscript.exe", "cmd.exe", "powershell.exe")
         and ProcessCommandLine has "https://")
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    ProcessId
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, ProcessId, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "curl.exe C2 Communication",
@@ -132,6 +133,7 @@ DeviceProcessEvents
 //          or similar VBScript-based backdoor activity.
 // False Positives: Very unlikely when all three indicators are present.
 // Threshold: Any match is high-priority.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let scriptExecution = DeviceProcessEvents
 | where TimeGenerated > ago(4h)
@@ -148,7 +150,8 @@ let curlC2 = DeviceProcessEvents
 | where FileName =~ "curl.exe"
 | where ProcessCommandLine has_any ("POST", "-X POST", "--data", "-d")
 | where ProcessCommandLine has "https://"
-| summarize CurlTime = min(TimeGenerated) by DeviceName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    CurlTime = min(TimeGenerated) by DeviceName;
 scriptExecution
 | join kind=inner wmiDiscovery on DeviceName
 | join kind=inner curlC2 on DeviceName
@@ -157,4 +160,6 @@ scriptExecution
     ThreatType = "TA453 NICECURL Kill Chain Correlation",
     MitreAttack = "T1204.002, T1059.005, T1047, T1518.001, T1071.001",
     Detection = "CRITICAL: Multiple NICECURL indicators on same host - VBScript execution + WMI AV discovery + curl.exe C2"
-| project DeviceName, ScriptExecTime, WmiTime, CurlTime, Severity, ThreatType, MitreAttack, Detection
+| project Timestamp, DeviceId, ReportId, DeviceName, ScriptExecTime, WmiTime, CurlTime, Severity,
+    ThreatType, MitreAttack, Detection, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1

@@ -11,6 +11,7 @@
 //                  SCCM/Intune management tasks, some monitoring agents.
 //                  Tune by excluding known management system source processes.
 // Threshold: Alert on first occurrence per host/user; high-confidence indicator.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -30,9 +31,10 @@ DeviceProcessEvents
     ThreatType = "PowerShell Obfuscated Execution",
     MitreAttack = "T1059.001, T1140",
     TestID = "f3d7a2b1-8c4e-4f5a-9d6b-1e2f3a4b5c01"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ProcessCommandLine, IsBase64Arg, HasBypassPolicy, HasHiddenWindow,
-          RiskScore, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ProcessCommandLine, IsBase64Arg, HasBypassPolicy, HasHiddenWindow, RiskScore, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 // ============================================================
 // Detection: PowerShell Hidden Window Execution
@@ -46,6 +48,7 @@ DeviceProcessEvents
 //                  Windows Update components. Tune by whitelisting known
 //                  scheduled task parent processes (svchost.exe, taskeng.exe).
 // Threshold: Elevate if combined with -ExecutionPolicy Bypass or encoded args.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -64,8 +67,9 @@ DeviceProcessEvents
     ThreatType = "PowerShell Hidden Window Execution",
     MitreAttack = "T1059.001",
     TestID = "f3d7a2b1-8c4e-4f5a-9d6b-1e2f3a4b5c01"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ProcessCommandLine, SuspicionFlags, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ProcessCommandLine, SuspicionFlags, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection: PowerShell Download Cradle Patterns
@@ -81,6 +85,7 @@ DeviceProcessEvents
 //                  Tune by excluding known software deployment parent processes.
 // Threshold: Any IEX + download combination is high confidence. Standalone
 //            WebClient usage warrants investigation but may have higher FP rate.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -110,9 +115,9 @@ DeviceProcessEvents
     ThreatType = "PowerShell Download Cradle",
     MitreAttack = "T1059.001",
     TestID = "f3d7a2b1-8c4e-4f5a-9d6b-1e2f3a4b5c01"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ProcessCommandLine, IsCradlePattern, HasIEX, HasWebDownload,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ProcessCommandLine, IsCradlePattern, HasIEX, HasWebDownload, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection: PowerShell Script Block Logging - Suspicious Content
@@ -172,6 +177,7 @@ SecurityEvent
 //                  Tune by correlating with unusual parent processes or off-hours execution.
 // Threshold: Use as enrichment signal; alert only when combined with hidden window,
 //            encoded commands, or download cradle patterns.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -199,8 +205,9 @@ DeviceProcessEvents
     ThreatType = "PowerShell Execution Policy Bypass",
     MitreAttack = "T1059.001",
     TestID = "f3d7a2b1-8c4e-4f5a-9d6b-1e2f3a4b5c01"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ProcessCommandLine, CombinedRisk, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ProcessCommandLine, CombinedRisk, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection: PowerShell Base64 Deobfuscation via Convert
@@ -255,6 +262,7 @@ SecurityEvent
 // False Positives: Security researchers, AMSI testing tools, some AV vendors'
 //                  own testing scripts. Tune by user account and time of day.
 // Threshold: Any occurrence of AmsiScanBuffer or amsiInitFailed is high confidence.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceEvents
@@ -276,9 +284,9 @@ DeviceEvents
     ThreatType = "AMSI Bypass Attempt - Known Pattern",
     MitreAttack = "T1059.001",
     TestID = "f3d7a2b1-8c4e-4f5a-9d6b-1e2f3a4b5c01"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          AdditionalFields, HasPatchAttempt, HasReflection,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    AdditionalFields, HasPatchAttempt, HasReflection, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection: Behavioral Correlation - PowerShell Multi-Indicator Attack Chain
@@ -294,6 +302,7 @@ DeviceEvents
 //                  same host in a short window are rarely legitimate.
 // Threshold: 3+ distinct technique indicators within a 10-minute window. Tune
 //            window size to reduce FP rate if needed.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let lookback = 10m;
@@ -310,7 +319,8 @@ let HiddenWindow = DeviceProcessEvents
 let BypassPolicy = DeviceProcessEvents
     | where FileName =~ "powershell.exe"
     | where ProcessCommandLine has "-ExecutionPolicy Bypass"
-    | summarize BypassCount = count()
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+        BypassCount = count()
       by DeviceName, bin(TimeGenerated, lookback);
 EncodedCommands
 | join kind=inner HiddenWindow on DeviceName, TimeGenerated
@@ -321,5 +331,6 @@ EncodedCommands
     ThreatType = "PowerShell Multi-Technique Attack Chain",
     MitreAttack = "T1059.001, T1140",
     TestID = "f3d7a2b1-8c4e-4f5a-9d6b-1e2f3a4b5c01"
-| project FirstSeen, DeviceName, EncodedCount, HiddenCount, BypassCount,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FirstSeen, EncodedCount, HiddenCount,
+    BypassCount, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1

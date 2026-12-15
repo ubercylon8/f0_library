@@ -7,6 +7,7 @@
 // NOT the test's own artefact paths or UUIDs. A rule that matches the test
 // UUID or the string "F0RT1KA" would be a false-positive generator on
 // production endpoints. All rules below are written for real PROMPTFLUX.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 
 // -----------------------------------------------------------------------------
@@ -19,7 +20,9 @@ DeviceNetworkEvents
 | where InitiatingProcessFileName !in~ ("msedge.exe", "chrome.exe", "firefox.exe", "iexplore.exe", "git.exe", "code.exe", "devenv.exe", "curl.exe", "wget.exe")
 | where InitiatingProcessFolderPath !has "Program Files"
 | where InitiatingProcessFolderPath !has "Windows\\System32"
-| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, RemoteUrl, RemoteIP, InitiatingProcessAccountName
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, RemoteUrl, RemoteIP, InitiatingProcessAccountName,
+    InitiatingProcessParentFileName
 
 // -----------------------------------------------------------------------------
 // Detection 2 — wscript.exe spawned as child of a binary living in a user-writable
@@ -34,7 +37,9 @@ DeviceProcessEvents
      or InitiatingProcessFolderPath matches regex @"C:\\[A-Z0-9]{1,4}\\"
 | where InitiatingProcessFileName != "explorer.exe"
 | where InitiatingProcessFileName != "wscript.exe"
-| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, ProcessCommandLine, AccountName
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, ProcessCommandLine, AccountName, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 // -----------------------------------------------------------------------------
 // Detection 3 — Write of `thinking_robot_log.txt` under %TEMP%. Exact filename
@@ -44,7 +49,8 @@ DeviceFileEvents
 | where Timestamp > ago(30d)
 | where ActionType in ("FileCreated", "FileRenamed", "FileModified")
 | where FileName =~ "thinking_robot_log.txt"
-| project Timestamp, DeviceName, ActionType, FolderPath, FileName, InitiatingProcessFileName, InitiatingProcessFolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, FolderPath, FileName,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // -----------------------------------------------------------------------------
 // Detection 4 — Same .vbs filename observed as File Created and then File Modified
@@ -55,7 +61,7 @@ DeviceFileEvents
 | where Timestamp > ago(1d)
 | where FileName endswith ".vbs"
 | where ActionType in ("FileCreated", "FileModified")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1),
     HashCount = dcount(SHA256),
     ActionTypes = make_set(ActionType),
     FirstSeen = min(Timestamp),
@@ -80,7 +86,8 @@ DeviceFileEvents
     )
 | where InitiatingProcessFileName !in~ ("msiexec.exe", "setup.exe", "setup_wm.exe", "explorer.exe")
 | extend SuspiciousName = iff(FileName matches regex @"(?i)(screen|rec|helper|update|sync)", "yes", "no")
-| project Timestamp, DeviceName, FolderPath, FileName, SuspiciousName, InitiatingProcessFileName, InitiatingProcessFolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, FolderPath, FileName, SuspiciousName,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // -----------------------------------------------------------------------------
 // Detection 6 — wmic.exe logicaldisk enumeration spawned from a user-writable
@@ -93,7 +100,9 @@ DeviceProcessEvents
 | where InitiatingProcessFolderPath has_any ("Users\\Public", "Users\\Default", "ProgramData", "AppData\\Local\\Temp", "AppData\\Roaming")
      or InitiatingProcessFolderPath matches regex @"C:\\[A-Z0-9]{1,4}\\"
 | where InitiatingProcessFileName !in~ ("ccmexec.exe", "msiexec.exe", "mmc.exe", "devenv.exe")
-| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, ProcessCommandLine, AccountName
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, ProcessCommandLine, AccountName, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 // -----------------------------------------------------------------------------
 // Detection 7 — Behavioural correlation: host that produces two-or-more of
@@ -127,13 +136,14 @@ let propagators =
     DeviceProcessEvents
     | where Timestamp > ago(1d)
     | where FileName =~ "wmic.exe" and ProcessCommandLine has "logicaldisk"
-    | project Timestamp, DeviceName, Signal = "wmi_propagation_enum";
+    | project Timestamp, DeviceName, Signal = "wmi_propagation_enum", DeviceId, ReportId,
+        InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 union fetchers, stagers, thinkers, startups, propagators
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     SignalCount = dcount(Signal),
     Signals = make_set(Signal),
     FirstSeen = min(Timestamp),
     LastSeen = max(Timestamp)
-    by DeviceName, bin(Timestamp, window)
+    by DeviceName, TimeWindow = bin(Timestamp, window)
 | where SignalCount >= 2
 | project-away Timestamp

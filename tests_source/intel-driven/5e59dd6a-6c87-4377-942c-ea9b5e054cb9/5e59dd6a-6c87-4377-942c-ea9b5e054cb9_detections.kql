@@ -26,6 +26,7 @@
 //                  MDM-deployed sync clients. Tune by adding provider process
 //                  names to the exclusion list after baselining your environment.
 // Threshold: Alert on first occurrence per host; no suppression.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceImageLoadEvents
@@ -48,16 +49,9 @@ DeviceImageLoadEvents
     ThreatType = "CloudFilesAPIAbuse",
     MitreAttack = "T1211",
     TestID = "5e59dd6a-6c87-4377-942c-ea9b5e054cb9"
-| project
-    TimeGenerated,
-    DeviceName,
-    InitiatingProcessFileName,
-    InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessCommandLine, InitiatingProcessAccountName,
+    Severity, ThreatType, MitreAttack, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -74,6 +68,7 @@ DeviceImageLoadEvents
 // False Positives: AV vendor regression test suites, security QA pipelines.
 //                  These should not run on production endpoints.
 // Threshold: Alert on first occurrence per device per day.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -94,19 +89,9 @@ DeviceFileEvents
     ThreatType = "EICARDropInCloudFilesRoot",
     MitreAttack = "T1211",
     TestID = "5e59dd6a-6c87-4377-942c-ea9b5e054cb9"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    FolderPath,
-    FileSize,
-    SHA256,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, FileSize, SHA256,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================
@@ -123,6 +108,7 @@ DeviceFileEvents
 // False Positives: File servers running on the endpoint (rare), SQL Server TDE
 //                  file-open sequences. Tune by excluding known DB process names.
 // Threshold: Alert on occurrence from non-server-process images.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 // Defender for Endpoint Advanced Hunting: DeviceEvents surfaces IoControl events
@@ -147,18 +133,10 @@ DeviceEvents
     ThreatType = "BatchOplockScannerStall",
     MitreAttack = "T1562.001",
     TestID = "5e59dd6a-6c87-4377-942c-ea9b5e054cb9"
-| project
-    TimeGenerated,
-    DeviceName,
-    ActionType,
-    AdditionalFields,
-    InitiatingProcessFileName,
-    InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, AdditionalFields,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessCommandLine,
+    InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -174,6 +152,7 @@ DeviceEvents
 // False Positives: Sysinternals WinObj/Handle, Volatility live acquisition,
 //                  some backup agents. Exclude signed, known-good tools by hash.
 // Threshold: Alert on unsigned binaries performing this call.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceEvents
@@ -198,18 +177,10 @@ DeviceEvents
     ThreatType = "VSSDeviceEnumeration",
     MitreAttack = "T1211",
     TestID = "5e59dd6a-6c87-4377-942c-ea9b5e054cb9"
-| project
-    TimeGenerated,
-    DeviceName,
-    ActionType,
-    AdditionalFields,
-    InitiatingProcessFileName,
-    InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, AdditionalFields,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessCommandLine,
+    InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -227,6 +198,7 @@ DeviceEvents
 // False Positives: Legacy enterprise installers using TxF explicitly.
 //                  Tune by excluding msiexec.exe, dism.exe, TiWorker.exe.
 // Threshold: Alert on first occurrence per process image per day.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceImageLoadEvents
@@ -246,18 +218,10 @@ DeviceImageLoadEvents
     ThreatType = "TransactedFileOpenAbuse",
     MitreAttack = "T1211",
     TestID = "5e59dd6a-6c87-4377-942c-ea9b5e054cb9"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    InitiatingProcessFileName,
-    InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    InitiatingProcessIntegrityLevel,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessCommandLine, InitiatingProcessAccountName,
+    InitiatingProcessIntegrityLevel, Severity, ThreatType, MitreAttack,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -275,6 +239,7 @@ DeviceImageLoadEvents
 // False Positives: Extremely rare. Only a legitimate sync client that ALSO
 //                  uses KTM transactions would trigger this. No known product does.
 // Threshold: Alert on first occurrence; page on-call.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let CldapiLoads = DeviceImageLoadEvents
@@ -284,11 +249,15 @@ let CldapiLoads = DeviceImageLoadEvents
         @"C:\Program Files (x86)\Microsoft OneDrive",
         @"C:\Program Files\Google\Drive File Stream",
         @"C:\Windows\System32"))
-    | project DeviceName, ProcessId = InitiatingProcessId, CloudFilesTime = TimeGenerated;
+    | project DeviceName, ProcessId = InitiatingProcessId, CloudFilesTime = TimeGenerated,
+        Timestamp, DeviceId, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 let KtmLoads = DeviceImageLoadEvents
     | where FileName =~ "ktmw32.dll"
     | where not(InitiatingProcessFileName in~ ("msiexec.exe", "dism.exe", "TiWorker.exe"))
-    | project DeviceName, ProcessId = InitiatingProcessId, KtmTime = TimeGenerated;
+    | project DeviceName, ProcessId = InitiatingProcessId, KtmTime = TimeGenerated, Timestamp,
+        DeviceId, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 CldapiLoads
 | join kind=inner KtmLoads on DeviceName, ProcessId
 | where abs(datetime_diff("second", CloudFilesTime, KtmTime)) < 300
@@ -301,18 +270,10 @@ CldapiLoads
     ThreatType = "BlueHammerBehavioralChain",
     MitreAttack = "T1211, T1562.001",
     TestID = "5e59dd6a-6c87-4377-942c-ea9b5e054cb9"
-| project
-    TimeGenerated = CloudFilesTime,
-    DeviceName,
-    ProcessId,
-    ProcessFileName,
-    ProcessCommandLine,
-    AccountName,
-    CloudFilesTime,
-    KtmTime,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = CloudFilesTime, ProcessId,
+    ProcessFileName, ProcessCommandLine, AccountName, CloudFilesTime, KtmTime, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -330,6 +291,7 @@ CldapiLoads
 // False Positives: Developer testing of Cloud Files apps from non-standard
 //                  locations. Rare in production environments.
 // Threshold: Alert on first occurrence per device.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceRegistryEvents
@@ -348,20 +310,10 @@ DeviceRegistryEvents
     ThreatType = "CloudFilesSyncRootRegistration",
     MitreAttack = "T1211",
     TestID = "5e59dd6a-6c87-4377-942c-ea9b5e054cb9"
-| project
-    TimeGenerated,
-    DeviceName,
-    RegistryKey,
-    RegistryValueName,
-    RegistryValueData,
-    ActionType,
-    InitiatingProcessFileName,
-    InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
+    RegistryValueData, ActionType, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -376,6 +328,7 @@ DeviceRegistryEvents
 // False Positives: SMB redirector (mrxsmb.sys), database engines. Exclude
 //                  known server processes.
 // Threshold: Apply threshold of 1 occurrence per non-server process per day.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let OverlappedOpens = DeviceFileEvents
@@ -385,10 +338,14 @@ let OverlappedOpens = DeviceFileEvents
         @"C:\Windows\SysWOW64",
         @"C:\Program Files\Microsoft SQL Server"))
     | project DeviceName, PID = InitiatingProcessId, OpenTime = TimeGenerated,
-              FilePath = FolderPath, ProcessName = InitiatingProcessFileName;
+        FilePath = FolderPath, ProcessName = InitiatingProcessFileName, Timestamp, DeviceId,
+        ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 let IoctlEvents = DeviceEvents
     | where AdditionalFields has "IoControl" or AdditionalFields has "FSCTL"
-    | project DeviceName, PID = InitiatingProcessId, IoctlTime = TimeGenerated;
+    | project DeviceName, PID = InitiatingProcessId, IoctlTime = TimeGenerated, Timestamp, DeviceId,
+        ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 OverlappedOpens
 | join kind=inner IoctlEvents on DeviceName, PID
 | where IoctlTime between (OpenTime .. OpenTime + 30s)
@@ -397,13 +354,6 @@ OverlappedOpens
     ThreatType = "OverlappedIOWithIoctl",
     MitreAttack = "T1562.001",
     TestID = "5e59dd6a-6c87-4377-942c-ea9b5e054cb9"
-| project
-    TimeGenerated = OpenTime,
-    DeviceName,
-    PID,
-    ProcessName,
-    FilePath,
-    IoctlTime,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = OpenTime, PID, ProcessName,
+    FilePath, IoctlTime, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName

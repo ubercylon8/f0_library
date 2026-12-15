@@ -11,6 +11,7 @@
 
 // =============================================================================
 // 1. TclBanker — Scheduled Task "RuntimeOptimizeService" registered
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 // Matches: TclBanker's signature scheduled-task persistence move.
 // Sources: DeviceProcessEvents (schtasks.exe with /create) + DeviceEvents (Task registered).
@@ -20,12 +21,14 @@ DeviceProcessEvents
 | where Timestamp > ago(7d)
 | where FileName =~ "schtasks.exe"
 | where ProcessCommandLine has_all ("/create", "RuntimeOptimizeService")
-| project Timestamp, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, FileName, ParentProcessCreationTime
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, FileName, ParentProcessCreationTime,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 | order by Timestamp desc
 
 // =============================================================================
 // 2. TclBanker — RuntimeOptimizeService created via Task Scheduler COM
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 // Matches: ITaskService::RegisterTaskDefinition via taskhostw/svchost (the COM path
 // produces an event under "\Microsoft\Windows\TaskScheduler\Operational" channel,
@@ -36,12 +39,14 @@ DeviceEvents
 | where Timestamp > ago(7d)
 | where ActionType in~ ("ScheduledTaskCreated", "ScheduledTaskUpdated")
 | where AdditionalFields has "RuntimeOptimizeService"
-| project Timestamp, DeviceName, ActionType, AdditionalFields, InitiatingProcessFileName,
-          InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, AdditionalFields,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | order by Timestamp desc
 
 // =============================================================================
 // 3. TclBanker — DLL Side-Loading: screen_retriever_plugin.dll from non-Program-Files path
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 // Matches: Image load of screen_retriever_plugin.dll outside the legitimate Logitech
 // install paths (\Program Files\Logitech*\ or \Program Files (x86)\Logitech*\).
@@ -51,13 +56,14 @@ DeviceImageLoadEvents
 | where Timestamp > ago(7d)
 | where FileName =~ "screen_retriever_plugin.dll"
 | where not(FolderPath has_any (@"\Program Files\Logi", @"\Program Files (x86)\Logi"))
-| project Timestamp, DeviceName, FolderPath, FileName, SHA256,
-          InitiatingProcessFileName, InitiatingProcessCommandLine,
-          InitiatingProcessFolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, FolderPath, FileName, SHA256,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | order by Timestamp desc
 
 // =============================================================================
 // 4. TclBanker — LogiAiPromptBuilder.exe launched from %LocalAppData% or non-standard path
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 // Matches: The renamed host EXE running from %LocalAppData%\LogiAI\ or similar.
 // Legitimate Logitech updates run from \Program Files\.
@@ -67,12 +73,14 @@ DeviceProcessEvents
 | where Timestamp > ago(7d)
 | where FileName =~ "LogiAiPromptBuilder.exe"
 | where not(FolderPath has_any (@"\Program Files\Logi", @"\Program Files (x86)\Logi"))
-| project Timestamp, DeviceName, AccountName, FolderPath, FileName, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FolderPath, FileName,
+    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | order by Timestamp desc
 
 // =============================================================================
 // 5. TclBanker — Logitech_Update_*.msi dropped to user-writable path
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 // Matches: MSI file with TclBanker's branded filename shape outside legitimate
 // software-update locations.
@@ -83,12 +91,14 @@ DeviceFileEvents
 | where ActionType in~ ("FileCreated", "FileRenamed")
 | where FileName matches regex @"(?i)^Logitech_Update_[0-9A-Za-z_\-]+\.msi$"
 | where not(FolderPath has_any (@"\Program Files\", @"\Windows\Installer\"))
-| project Timestamp, DeviceName, ActionType, FolderPath, FileName, SHA256,
-          InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, FolderPath, FileName, SHA256,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | order by Timestamp desc
 
 // =============================================================================
 // 6. TclBanker — Cloudflare Workers C2 DNS lookup
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 // Matches: DNS resolution for *.workers.dev domains that include the TclBanker
 // account identifier "ef971a42".
@@ -99,12 +109,14 @@ DeviceNetworkEvents
 | where ActionType == "DnsConnectionInspected" or ActionType == "ConnectionSuccess"
 | where RemoteUrl has "workers.dev"
 | where RemoteUrl has_any ("ef971a42", "tcl-banker", "tclbanker")
-| project Timestamp, DeviceName, RemoteUrl, RemoteIP, RemotePort,
-          InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteUrl, RemoteIP, RemotePort,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 | order by Timestamp desc
 
 // =============================================================================
 // 7. TclBanker — HMAC-signed C2 beacon (Authorization: Bearer pattern)
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 // Matches: outbound HTTP/S to *.workers.dev with TclBanker's User-Agent shape
 // "Tcl.WppBot" or X-Campaign-Id header carrying the campaign GUID.
@@ -114,12 +126,14 @@ DeviceNetworkEvents
 | where Timestamp > ago(7d)
 | where RemoteUrl has "workers.dev"
 | where AdditionalFields has_any ("Tcl.WppBot", "70e4f943-e323-4484-97d7-35401bf6812c", "X-Campaign-Id")
-| project Timestamp, DeviceName, RemoteUrl, RemoteIP, RemotePort, AdditionalFields,
-          InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteUrl, RemoteIP, RemotePort,
+    AdditionalFields, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | order by Timestamp desc
 
 // =============================================================================
 // 8. TclBanker — Debug artifact dropped at C:\temp\tcl-debug.txt
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 // Matches: A distinctive file artifact TclBanker writes during execution.
 // Severity: MEDIUM
@@ -128,12 +142,14 @@ DeviceFileEvents
 | where Timestamp > ago(7d)
 | where ActionType == "FileCreated"
 | where FolderPath =~ @"C:\temp\" and FileName =~ "tcl-debug.txt"
-| project Timestamp, DeviceName, FolderPath, FileName, SHA256,
-          InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, FolderPath, FileName, SHA256,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | order by Timestamp desc
 
 // =============================================================================
 // 9. TclBanker — Tcl.Agent / Tcl.WppBot .NET assemblies referenced
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 // Matches: in-memory loaded assemblies or files containing the TclBanker
 // .NET namespace tokens.
@@ -142,12 +158,14 @@ DeviceFileEvents
 union DeviceFileEvents, DeviceImageLoadEvents
 | where Timestamp > ago(7d)
 | where FileName has_any ("Tcl.Agent", "Tcl.WppBot", "Tcl.Agent.dll", "Tcl.WppBot.dll")
-| project Timestamp, DeviceName, Type=tostring(coalesce(ActionType, "ImageLoad")),
-          FolderPath, FileName, SHA256, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName,
+    Type=tostring(coalesce(ActionType, "ImageLoad")), FolderPath, FileName, SHA256,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | order by Timestamp desc
 
 // =============================================================================
 // 10. TclBanker — Browser address-bar UI Automation polling pattern
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 // Matches: an unknown process accessing UIAutomationCore.dll while a foreground
 // browser is running. TclBanker uses CUIAutomation to read URL out of address bar.
@@ -162,12 +180,14 @@ DeviceImageLoadEvents
     "screenreaderclient.exe", "narrator.exe", "powerpnt.exe", "winword.exe",
     "excel.exe", "outlook.exe", "code.exe", "devenv.exe"))
 | where not(InitiatingProcessFolderPath has_any (@"\Program Files\", @"\Program Files (x86)\", @"\Windows\System32\"))
-| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath,
-          InitiatingProcessCommandLine, FileName
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessCommandLine, FileName,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | order by Timestamp desc
 
 // =============================================================================
 // 11. TclBanker — Killchain correlation (3+ stages within 5 minutes)
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =============================================================================
 // Matches: when at least three TclBanker indicators fire on the same host within
 // a 5-minute window — strong signal that the full chain is executing.
@@ -182,19 +202,23 @@ let tclbankerIndicators =
         | where FileName matches regex @"(?i)^Logitech_Update_.+\.msi$"
             or FileName =~ "screen_retriever_plugin.dll"
             or FileName =~ "tcl-debug.txt"
-        | project Timestamp, DeviceName, Indicator=strcat("file:", FileName)),
+        | project Timestamp, DeviceName, Indicator=strcat("file:", FileName), DeviceId, ReportId,
+            InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     (DeviceProcessEvents
         | where Timestamp > ago(lookback)
         | where ProcessCommandLine has "RuntimeOptimizeService"
             or FileName =~ "LogiAiPromptBuilder.exe"
-        | project Timestamp, DeviceName, Indicator=strcat("proc:", FileName)),
+        | project Timestamp, DeviceName, Indicator=strcat("proc:", FileName), DeviceId, ReportId,
+            InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     (DeviceNetworkEvents
         | where Timestamp > ago(lookback)
         | where RemoteUrl has "workers.dev" and RemoteUrl has "ef971a42"
-        | project Timestamp, DeviceName, Indicator=strcat("net:", RemoteUrl));
+        | project Timestamp, DeviceName, Indicator=strcat("net:", RemoteUrl), DeviceId, ReportId,
+            InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName);
 tclbankerIndicators
-| summarize Indicators=make_set(Indicator), Count=dcount(Indicator),
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    Indicators=make_set(Indicator), Count=dcount(Indicator),
             FirstSeen=min(Timestamp), LastSeen=max(Timestamp)
-  by DeviceName, bin(Timestamp, timeWindow)
+  by DeviceName, TimeWindow = bin(Timestamp, timeWindow)
 | where Count >= 3
 | order by LastSeen desc

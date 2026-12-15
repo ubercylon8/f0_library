@@ -12,6 +12,7 @@
 //                  developer tooling during build processes.
 // Threshold: Alert when a single process issues 3+ recursive dir
 //            commands within a 60-second window.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "cmd.exe"
@@ -23,10 +24,10 @@ DeviceProcessEvents
          ThreatType = "Pre-Encryption Reconnaissance",
          MitreAttack = "T1083",
          TestID = "a3d9b4c7-2e8f-9d6a-3b0c-7f8a9b0c1d07"
-| project TimeGenerated, DeviceName, AccountName, ProcessId, FileName,
-          ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine,
-          IsWildcardExtension, ParentIsKnownShell,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessId, FileName,
+    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    IsWildcardExtension, ParentIsKnownShell, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 // ============================================================
 // Detection: Extension-Based File Filtering (Ransomware Target Profiling)
@@ -42,11 +43,12 @@ DeviceProcessEvents
 //                  custom backup solutions, developer search utilities.
 // Threshold: 5+ extension-specific dir queries from a single process
 //            lineage within 120 seconds.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "cmd.exe"
 | where ProcessCommandLine matches regex @"dir\s+.*\*\.(docx?|xlsx?|pptx?|pdf|csv|txt|db|sql|bak|mdb|accdb|sqlite|json|xml)"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     ExtensionQueries = count(),
     Extensions = make_set(extract(@"\*\.(\w+)", 1, ProcessCommandLine)),
     FirstSeen = min(TimeGenerated),
@@ -58,9 +60,9 @@ DeviceProcessEvents
          ThreatType = "Ransomware Pre-Encryption File Profiling",
          MitreAttack = "T1083",
          TestID = "a3d9b4c7-2e8f-9d6a-3b0c-7f8a9b0c1d07"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ExtensionQueries, Extensions, DurationSeconds,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ExtensionQueries, Extensions, DurationSeconds, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection: Rapid High-Volume File Access (Automated Collection)
@@ -77,6 +79,7 @@ DeviceProcessEvents
 // Threshold: >500 unique file read events from a non-system process in
 //            60 seconds. Tune downward to 200 for high-sensitivity
 //            environments.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where ActionType in ("FileRead", "FileAccessed")
@@ -84,19 +87,20 @@ DeviceFileEvents
     "SearchIndexer.exe", "MsMpEng.exe", "svchost.exe",
     "TiWorker.exe", "wuauclt.exe", "csrss.exe",
     "System", "smss.exe", "lsass.exe"))
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FilesAccessed = count(),
     UniqueDirectories = dcount(FolderPath),
     UniqueExtensions = dcount(extract(@"\.(\w+)$", 1, FileName))
-    by DeviceName, AccountName, InitiatingProcessFileName, bin(TimeGenerated, 1m)
+    by DeviceName, InitiatingProcessAccountName, InitiatingProcessFileName, bin(TimeGenerated, 1m)
 | where FilesAccessed > 500
 | extend Severity = "High",
          ThreatType = "Automated File Collection",
          MitreAttack = "T1119",
          TestID = "a3d9b4c7-2e8f-9d6a-3b0c-7f8a9b0c1d07"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          FilesAccessed, UniqueDirectories, UniqueExtensions,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, FilesAccessed, UniqueDirectories, UniqueExtensions, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 // ============================================================
 // Detection: Target File List Creation (Pre-Encryption Staging Artifact)
@@ -112,6 +116,7 @@ DeviceFileEvents
 //                  IT compliance exports, custom deduplication utilities.
 // Threshold: Alert on first occurrence; correlate with concurrent
 //            dir or walk activity for higher confidence.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where ActionType in ("FileCreated", "FileModified")
@@ -123,16 +128,16 @@ DeviceFileEvents
 | join kind=leftouter (
     DeviceProcessEvents
     | where ProcessCommandLine has "dir" and ProcessCommandLine has "/s"
-    | project DeviceName, AccountName, EnumTime = TimeGenerated
-) on DeviceName, AccountName
+    | project DeviceName, InitiatingProcessAccountName, EnumTime = TimeGenerated
+) on DeviceName, InitiatingProcessAccountName
 | where abs(datetime_diff("second", TimeGenerated, EnumTime)) < 300
 | extend Severity = "High",
          ThreatType = "Pre-Encryption Target List Staging",
          MitreAttack = "T1119",
          TestID = "a3d9b4c7-2e8f-9d6a-3b0c-7f8a9b0c1d07"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-          InitiatingProcessFileName, InitiatingProcessCommandLine,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // Detection: Seatbelt Security Enumeration Tool Execution
@@ -148,6 +153,7 @@ DeviceFileEvents
 // False Positives: Authorized red team exercises, penetration testing
 //                  assessments. Should virtually never appear in production.
 // Threshold: Zero tolerance — alert on every instance.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "Seatbelt.exe"
@@ -163,10 +169,10 @@ DeviceProcessEvents
          ThreatType = "GhostPack Seatbelt Recon Tool",
          MitreAttack = "T1082, T1083",
          TestID = "a3d9b4c7-2e8f-9d6a-3b0c-7f8a9b0c1d07"
-| project TimeGenerated, DeviceName, AccountName, ProcessId, FileName,
-          ProcessCommandLine, InitiatingProcessFileName,
-          IsSeatbeltGroupAll, IsSeatbeltCredentials,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessId, FileName,
+    ProcessCommandLine, InitiatingProcessFileName, IsSeatbeltGroupAll, IsSeatbeltCredentials,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 
 // ============================================================
 // Detection: Credential Store Enumeration via Seatbelt Checks
@@ -182,6 +188,7 @@ DeviceProcessEvents
 //                  (e.g., RDP clients, Office), credential manager GUI.
 // Threshold: Alert when non-system processes access credential paths
 //            not belonging to the current user session.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where FolderPath has_any (
@@ -199,9 +206,9 @@ DeviceFileEvents
          ThreatType = "Credential Store Enumeration",
          MitreAttack = "T1082",
          TestID = "a3d9b4c7-2e8f-9d6a-3b0c-7f8a9b0c1d07"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-          InitiatingProcessFileName, InitiatingProcessCommandLine,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // Detection: System Information Discovery via WMI/Registry (T1082)
@@ -216,6 +223,7 @@ DeviceFileEvents
 //                  Datadog, New Relic), SCCM/Intune management operations.
 // Threshold: 10+ distinct WMI queries from a single non-administrative
 //            process within 60 seconds.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "wmic.exe"
@@ -226,7 +234,7 @@ DeviceProcessEvents
     "Win32_OperatingSystem", "Win32_ComputerSystem", "Win32_Processor",
     "Win32_Service", "Win32_Process", "Win32_NetworkAdapter",
     "Win32_DiskDrive", "Win32_LogicalDisk", "Win32_BIOS")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     WmiQueryCount = count(),
     Classes = make_set(extract(@"Win32_\w+", 0, ProcessCommandLine))
     by DeviceName, AccountName, InitiatingProcessFileName, bin(TimeGenerated, 1m)
@@ -235,9 +243,9 @@ DeviceProcessEvents
          ThreatType = "System Information Discovery",
          MitreAttack = "T1082",
          TestID = "a3d9b4c7-2e8f-9d6a-3b0c-7f8a9b0c1d07"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          WmiQueryCount, Classes,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    WmiQueryCount, Classes, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection: Behavioral Correlation — Pre-Encryption Recon Kill Chain

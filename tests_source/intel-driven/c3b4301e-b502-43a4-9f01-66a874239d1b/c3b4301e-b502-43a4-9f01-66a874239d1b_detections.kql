@@ -32,6 +32,7 @@
 // False Positives: Rare — users renaming shortcuts; some software installers.
 //          Tune by excluding IT-managed software-distribution directories.
 // Threshold: Any single hit is worth triage; >=3 on one device = incident.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where ActionType == "FileCreated"
@@ -43,7 +44,9 @@ DeviceFileEvents
     ThreatType = "InitialAccess-LNK-Masquerade",
     MitreAttack = "T1204.002",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, DoubleExtension, FileName, FolderPath, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, DoubleExtension,
+    FileName, FolderPath, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend tooltip = strcat("Double-extension LNK lure (RedFlick-style). Parent: ", InitiatingProcessFileName)
 
 // ============================================================
@@ -60,6 +63,7 @@ DeviceFileEvents
 //          The conhost.exe target + WindowStyle 7 combination is the
 //          discriminator — very rare in legitimate tooling.
 // Threshold: Single hit = triage; verify the .lnk path is user-writable.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "powershell.exe"
@@ -72,7 +76,9 @@ DeviceProcessEvents
     ThreatType = "Execution-LNK-Weaponization",
     MitreAttack = "T1204.002",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, LNKPath, ProcessCommandLine, InitiatingProcessFileName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, LNKPath, ProcessCommandLine,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection 3: conhost.exe Invoked with --headless Flag (Process)
@@ -88,6 +94,7 @@ DeviceProcessEvents
 //          internals variants. Validate the parent (explorer.exe indicates
 //          shortcut double-click; an LNK target indicates the lure).
 // Threshold: Any hit = triage.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "conhost.exe"
@@ -99,7 +106,10 @@ DeviceProcessEvents
     ThreatType = "Execution-HiddenConsole",
     MitreAttack = "T1204.002",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, SpawnedCommand, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, SpawnedCommand,
+    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 // ============================================================
 // Detection 4: ssh.exe PermitLocalCommand Download Cradle (Process / C2)
@@ -117,6 +127,7 @@ DeviceProcessEvents
 //          (uncommon). Tune: whitelist known jump-host management tools and
 //          dedicated admin accounts.
 // Threshold: Any hit on a user workstation = triage.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "ssh.exe"
@@ -129,7 +140,10 @@ DeviceProcessEvents
     ThreatType = "CommandAndControl-SSH-Cradle",
     MitreAttack = "T1105",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, LocalCmd, RemoteHost, ProcessCommandLine, ProcessIntegrityLevel, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, LocalCmd, RemoteHost,
+    ProcessCommandLine, ProcessIntegrityLevel, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection 5: System curl.exe Ingress Transfer of Payload Files (Process / Network)
@@ -146,6 +160,7 @@ DeviceProcessEvents
 //          parent processes; raise severity when the destination is a
 //          user-writable path (Temp/AppData/Downloads).
 // Threshold: >5 downloads/day/device is anomalous for user workstations.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "curl.exe"
@@ -161,7 +176,9 @@ DeviceProcessEvents
     ThreatType = "CommandAndControl-Ingress-Transfer",
     MitreAttack = "T1105",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, FetchURL, DestFile, UserWritableDest, InitiatingProcessFileName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FetchURL, DestFile,
+    UserWritableDest, InitiatingProcessFileName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection 6: PowerShell Base64 Payload Extraction from a Document (Process)
@@ -178,6 +195,7 @@ DeviceProcessEvents
 //          occasionally read PDFs but almost never FromBase64String+IEX them.
 // Threshold: Any hit = triage; combine with Detection 5 for near-certain
 //          confirmation (curl .pdf fetch followed by this pattern).
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName in~ ("powershell.exe", "powershell_ise.exe", "pwsh.exe")
@@ -192,7 +210,9 @@ DeviceProcessEvents
     ThreatType = "Execution-EncodedCommand-From-Document",
     MitreAttack = "T1059.001",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, SourceDoc, B64Marker, ProcessCommandLine, InitiatingProcessFileName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, SourceDoc, B64Marker,
+    ProcessCommandLine, InitiatingProcessFileName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection 7: msiexec.exe Silent Installation from Non-Standard Context (Process)
@@ -279,6 +299,7 @@ DeviceProcessEvents
 //          binaries in /TR; require action extension .cmd/.bat/.ps1/.exe
 //          from a profile directory for the alert.
 // Threshold: 3+ in 1h on one device = automated triage queue.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "schtasks.exe"
@@ -294,7 +315,10 @@ DeviceProcessEvents
     ThreatType = "Persistence-ScheduledTask-UserPath",
     MitreAttack = "T1053.005",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, TaskName = extract(@"/TN\s+\"?([^\"/]+?)\"?\s+/", 1, ProcessCommandLine), Trigger, StartTime, TaskAction, ProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName,
+    TaskName = extract(@"/TN\s+\"?([^\"/]+?)\"?\s+/", 1, ProcessCommandLine), Trigger, StartTime, TaskAction, ProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 // ============================================================
 // Detection 10: CPL Applet Execution from User-Writable Path (Process)
@@ -339,6 +363,7 @@ DeviceProcessEvents
 // False Positives: None known — ".mollis" is not a registered file
 //          extension. The base64-length check is the behavioral fallback.
 // Threshold: Any hit = incident.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | where RegistryKey has @"\Software\Classes\.mollis"
@@ -349,7 +374,10 @@ DeviceRegistryEvents
     ThreatType = "DefenseEvasion-Registry-Payload-Staging",
     MitreAttack = "T1218.011",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, RegistryKey, RegistryValueName, IsB64Blob, RegistryValueData, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, RegistryKey,
+    RegistryValueName, IsB64Blob, RegistryValueData, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // ============================================================
 // Detection 12: curl.exe Beaconing with Spoofed Browser User-Agent / Poll Endpoint (Network / C2)
@@ -367,6 +395,7 @@ DeviceRegistryEvents
 //          exclude dev workstations; the /agent/poll + id= combination and
 //          periodicity (repeated calls on a schedule) are discriminators.
 // Threshold: >=10 identical-URL-prefix calls/day/device = beaconing.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let curlBeacon = DeviceProcessEvents
 | where FileName =~ "curl.exe"
@@ -374,9 +403,12 @@ let curlBeacon = DeviceProcessEvents
     or (ProcessCommandLine contains "id=" and ProcessCommandLine has_any ("/agent/", "/poll", "/gate", "/update"))
 | extend BeaconURL = extract(@"(https?://[^\s\"']+)", 1, ProcessCommandLine)
 | extend UA = extract(@"(?:-A|--user-agent)\s+\"?([^\"$]+)", 1, ProcessCommandLine)
-| project DeviceId, DeviceName, TimeGenerated, AccountName, BeaconURL, UA, ProcessCommandLine;
+| project DeviceId, DeviceName, TimeGenerated, AccountName, BeaconURL, UA, ProcessCommandLine,
+    Timestamp, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 curlBeacon
-| summarize BeaconCount = count(), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by DeviceId, DeviceName, AccountName, tostring(strcat_array(parse_url(tostring(BeaconURL)).Query, ""), ""))
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    BeaconCount = count(), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by DeviceId, DeviceName, AccountName, tostring(strcat_array(parse_url(tostring(BeaconURL)).Query, ""), ""))
 | extend
     Severity = "High",
     ThreatType = "CommandAndControl-HTTP-Beacon",
@@ -399,6 +431,7 @@ curlBeacon
 //          Tune: raise severity when both files appear together within a
 //          short window and the parent is curl.exe/rundll32/control.exe.
 // Threshold: Both archives within 30 minutes = High.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where ActionType == "FileCreated"
@@ -410,7 +443,9 @@ DeviceFileEvents
     ThreatType = "CommandAndControl-Installer-Staging",
     MitreAttack = "T1071.001",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath, InitiatingProcessFileName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, InitiatingProcessFileName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // Detection 14: BEHAVIORAL CORRELATION — Document Fetch → PowerShell Base64 Decode → Silent MSI (Multi-Indicator)
@@ -429,21 +464,28 @@ DeviceFileEvents
 //          (stage 1 and 3) — stage 2 (PDF ReadAllText + FromBase64String +
 //          IEX) is the discriminator.
 // Threshold: Single correlated sequence = incident-grade alert.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let fetchStage = DeviceProcessEvents
 | where FileName =~ "curl.exe"
 | where ProcessCommandLine has_any ("-o ", "--output") and ProcessCommandLine has_any (".pdf", ".msi")
-| project DeviceId, FetchTime = TimeGenerated, FetchCmd = ProcessCommandLine, FetchParent = InitiatingProcessFileName;
+| project DeviceId, FetchTime = TimeGenerated, FetchCmd = ProcessCommandLine,
+    FetchParent = InitiatingProcessFileName, Timestamp, ReportId, DeviceName,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let decodeStage = DeviceProcessEvents
 | where FileName =~ "powershell.exe"
 | where ProcessCommandLine contains "FromBase64String"
 | where ProcessCommandLine has_any ("Invoke-Expression", "IEX ")
 | where ProcessCommandLine has_any (".pdf", "ReadAllText")
-| project DeviceId, DecodeTime = TimeGenerated, DecodeCmd = ProcessCommandLine;
+| project DeviceId, DecodeTime = TimeGenerated, DecodeCmd = ProcessCommandLine, Timestamp, ReportId,
+    DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 let installStage = DeviceProcessEvents
 | where FileName =~ "msiexec.exe"
 | where ProcessCommandLine has_any ("/q", "/qn", "/quiet") and ProcessCommandLine has "/i"
-| project DeviceId, InstallTime = TimeGenerated, InstallCmd = ProcessCommandLine;
+| project DeviceId, InstallTime = TimeGenerated, InstallCmd = ProcessCommandLine, Timestamp,
+    ReportId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 fetchStage
 | join kind=inner (decodeStage) on DeviceId
 | join kind=inner (installStage) on DeviceId
@@ -454,4 +496,6 @@ fetchStage
     ThreatType = "Behavioral-Correlation-RedFlick-Chain",
     MitreAttack = "T1105;T1059.001;T1218.007",
     TestID = "c3b4301e-b502-43a4-9f01-66a874239d1b"
-| project TimeGenerated = FetchTime, DeviceId, DeviceName, FetchCmd, DecodeCmd, InstallCmd, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FetchTime, FetchCmd, DecodeCmd,
+    InstallCmd, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName

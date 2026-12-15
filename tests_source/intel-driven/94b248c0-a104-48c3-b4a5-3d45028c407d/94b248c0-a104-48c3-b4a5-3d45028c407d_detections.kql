@@ -31,13 +31,14 @@
 // MITRE ATT&CK: T1486 - Data Encrypted for Impact
 // False Positives: Legitimate encryption software, backup applications
 // Threshold: 5+ files with .ENCRT extension in 1 minute
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where ActionType in ("FileCreated", "FileRenamed", "FileModified")
 | where FileName endswith ".ENCRT"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     EncryptedFileCount = count(),
     AffectedFiles = make_set(FileName, 50),
     AffectedFolders = make_set(FolderPath, 20),
@@ -56,9 +57,10 @@ DeviceFileEvents
     ThreatType = "Ransomware - Gunra File Encryption",
     MitreAttack = "T1486",
     Confidence = "High"
-| project TimeGenerated = FirstEvent, DeviceName, InitiatingProcessFileName,
-    InitiatingProcessAccountName, EncryptedFileCount, EncryptionRate,
-    Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstEvent,
+    InitiatingProcessFileName, InitiatingProcessAccountName, EncryptedFileCount, EncryptionRate,
+    Severity, ThreatType, MitreAttack, Confidence, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -68,15 +70,16 @@ DeviceFileEvents
 // MITRE ATT&CK: T1486 - Data Encrypted for Impact
 // False Positives: Very rare (specific filename pattern)
 // Threshold: Any creation of R3ADM3.txt
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
 | where TimeGenerated > ago(24h)
 | where ActionType == "FileCreated"
 | where FileName =~ "R3ADM3.txt"
-| project TimeGenerated, DeviceName, FolderPath, FileName,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    InitiatingProcessAccountName, SHA256
+| project Timestamp, DeviceId, ReportId, DeviceName, FolderPath, FileName,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName, SHA256,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Ransomware - Gunra Ransom Note Dropped",
@@ -92,6 +95,7 @@ DeviceFileEvents
 // MITRE ATT&CK: T1490 - Inhibit System Recovery
 // False Positives: IT administrators performing legitimate maintenance
 // Threshold: Any vssadmin delete shadows command
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -109,9 +113,9 @@ DeviceProcessEvents
     ProcessCommandLine has "resize", "Shadow Copy Resize",
     "Other VSS Operation"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, CommandType, InitiatingProcessFileName,
-    InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    CommandType, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = case(
         ProcessCommandLine has "delete", "Critical",
@@ -129,6 +133,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // MITRE ATT&CK: T1490 - Inhibit System Recovery
 // False Positives: Rare - typically only used by malware
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -140,8 +145,9 @@ DeviceProcessEvents
     "delete shadows",
     "Delete()"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Ransomware - WMI Shadow Copy Deletion",
@@ -155,6 +161,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // MITRE ATT&CK: T1490 - Inhibit System Recovery
 // False Positives: System administrators configuring boot settings
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -166,8 +173,9 @@ DeviceProcessEvents
     "safeboot",
     "/deletevalue safeboot"
 )
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Ransomware - Boot Recovery Disabled",
@@ -182,19 +190,21 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1082 - System Information Discovery
 // False Positives: IT inventory scripts, legitimate system tools
 // Threshold: Multiple system info commands from single process
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName in~ ("systeminfo.exe", "hostname.exe", "whoami.exe", "net.exe", "ipconfig.exe")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     CommandCount = count(),
     Commands = make_set(FileName),
     CommandLines = make_set(ProcessCommandLine, 10)
     by DeviceName, InitiatingProcessFileName, bin(TimeGenerated, 5m)
 | where CommandCount >= 3
-| project TimeGenerated, DeviceName, InitiatingProcessFileName,
-    CommandCount, Commands, CommandLines
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, CommandCount,
+    Commands, CommandLines, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 | extend
     Severity = case(CommandCount >= 5, "High", "Medium"),
     ThreatType = "Reconnaissance - System Information Discovery",
@@ -209,12 +219,13 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1083 - File and Directory Discovery
 // False Positives: Backup software, file indexing, legitimate file operations
 // Threshold: Process accessing 100+ files in 1 minute
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where ActionType in ("FileAccessed", "FileRead")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FilesAccessed = count(),
     UniqueExtensions = dcount(extract(@"\.([^.]+)$", 1, FileName)),
     FirstAccess = min(TimeGenerated),
@@ -233,9 +244,10 @@ DeviceFileEvents
     ThreatType = "Ransomware - Rapid File Enumeration",
     MitreAttack = "T1083",
     Confidence = "Medium"
-| project TimeGenerated = FirstAccess, DeviceName, InitiatingProcessFileName,
-    FilesAccessed, FilesPerSecond, UniqueExtensions, Severity,
-    ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstAccess,
+    InitiatingProcessFileName, FilesAccessed, FilesPerSecond, UniqueExtensions, Severity,
+    ThreatType, MitreAttack, Confidence, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -244,6 +256,7 @@ DeviceFileEvents
 // Confidence: MEDIUM
 // MITRE ATT&CK: T1622 - Debugger Evasion
 // False Positives: Legitimate anti-cheat software, DRM, security tools
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceEvents
@@ -256,8 +269,9 @@ DeviceEvents
     "OutputDebugString",
     "GetTickCount"
 )
-| project TimeGenerated, DeviceName, ActionType, AdditionalFields,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, AdditionalFields,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "Evasion - Anti-Debugging Technique",
@@ -271,6 +285,7 @@ DeviceEvents
 // Confidence: HIGH
 // MITRE ATT&CK: T1486 - Data Encrypted for Impact
 // False Positives: Legitimate encryption tools, backup software
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -280,7 +295,7 @@ DeviceFileEvents
 | where FolderPath matches regex @"(?i)C:\\Users\\[^\\]+\\(Documents|Desktop|Pictures|Downloads|AppData)"
     or FolderPath matches regex @"(?i)%USERPROFILE%"
 | where FileName endswith ".ENCRT" or FileName =~ "R3ADM3.txt"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FileOperations = count(),
     EncryptedFiles = countif(FileName endswith ".ENCRT"),
     RansomNotes = countif(FileName =~ "R3ADM3.txt"),
@@ -300,9 +315,10 @@ DeviceFileEvents
     ThreatType = "Ransomware - User Directory Encryption (Gunra IOCs)",
     MitreAttack = "T1486",
     Confidence = "High"
-| project TimeGenerated = FirstEvent, DeviceName, InitiatingProcessFileName,
-    InitiatingProcessAccountName, FileOperations, EncryptedFiles, RansomNotes,
-    Duration, AffectedFolders, Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstEvent,
+    InitiatingProcessFileName, InitiatingProcessAccountName, FileOperations, EncryptedFiles,
+    RansomNotes, Duration, AffectedFolders, Severity, ThreatType, MitreAttack, Confidence,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -310,6 +326,7 @@ DeviceFileEvents
 // Purpose: Correlate multiple ransomware indicators for high-confidence alerts
 // Confidence: HIGH
 // Threshold: 2+ indicators within 10-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let EncryptionEvents = DeviceFileEvents
@@ -328,7 +345,8 @@ let BCDEvents = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where FileName =~ "bcdedit.exe"
 | where ProcessCommandLine has_any ("recoveryenabled", "bootstatuspolicy")
-| summarize BCDCount = count() by Computer = DeviceName, bin(TimeGenerated, 10m);
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    BCDCount = count() by Computer = DeviceName, bin(TimeGenerated, 10m);
 
 // Correlate all indicators
 EncryptionEvents
@@ -340,12 +358,11 @@ EncryptionEvents
     iff(isnotnull(BCDCount), 1, 0)
 )
 | where IndicatorCount >= 2
-| project DeviceName, TimeGenerated, EncryptedCount, VSSCount, BCDCount,
-    IndicatorCount,
-    Severity = "Critical",
+| project Timestamp, DeviceId, ReportId, DeviceName, EncryptedCount, VSSCount, BCDCount,
+    IndicatorCount, Severity = "Critical",
     ThreatType = "Active Ransomware Attack - Multi-Indicator Detection",
-    MitreAttack = "T1486, T1490",
-    Confidence = "High"
+    MitreAttack = "T1486, T1490", Confidence = "High", InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -354,6 +371,7 @@ EncryptionEvents
 // Confidence: MEDIUM-HIGH
 // MITRE ATT&CK: T1486 - Data Encrypted for Impact
 // Note: Broader detection for variants beyond .ENCRT
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -361,7 +379,7 @@ DeviceFileEvents
 | where ActionType in ("FileCreated", "FileRenamed")
 // Common ransomware extensions
 | where FileName matches regex @"\.(encrypted|locked|crypted|enc|ENCRT|crypt|locky|cerber|wannacry|ryuk|conti|lockbit|phobos|dharma|stop|djvu)$"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     Count = count(),
     Extensions = make_set(extract(@"\.([^.]+)$", 1, FileName)),
     AffectedPaths = make_set(FolderPath, 10)
@@ -372,14 +390,16 @@ DeviceFileEvents
     ThreatType = "Ransomware - Suspicious File Extension Change",
     MitreAttack = "T1486",
     Confidence = "Medium"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName, Count,
-    Extensions, AffectedPaths, Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, Count, Extensions,
+    AffectedPaths, Severity, ThreatType, MitreAttack, Confidence, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================================
 // HUNTING QUERY: Gunra-Specific Process Behavior
 // Purpose: Hunt for processes exhibiting Gunra ransomware characteristics
 // Confidence: MEDIUM
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -390,8 +410,9 @@ DeviceProcessEvents
         // Add known Gunra hashes here when available
         ""
     )
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, SHA256, FolderPath, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    SHA256, FolderPath, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Gunra Ransomware Execution Detected",

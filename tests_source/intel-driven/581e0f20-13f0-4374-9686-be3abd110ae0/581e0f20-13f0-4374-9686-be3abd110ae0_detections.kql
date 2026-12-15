@@ -30,6 +30,7 @@
 // Purpose: Detect wevtutil.exe clearing event logs
 // False Positives: IT admin maintenance, automated log rotation scripts
 // Threshold: Alert on any occurrence outside maintenance windows
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -42,7 +43,9 @@ DeviceProcessEvents
     ThreatType = "Defense Evasion - Log Clearing",
     MitreAttack = "T1070.001",
     TestID = "581e0f20-13f0-4374-9686-be3abd110ae0"
-| project TimeGenerated, DeviceName, AccountName, AccountDomain, ProcessCommandLine, LogCleared, InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, AccountDomain, ProcessCommandLine,
+    LogCleared, InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -54,6 +57,7 @@ DeviceProcessEvents
 // Purpose: Detect netsh firewall rule additions or deletions
 // False Positives: Software installation, IT admin configuration
 // Threshold: Alert on patterns showing rapid add/delete or suspicious rule names
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -74,7 +78,9 @@ DeviceProcessEvents
     ThreatType = "Defense Evasion - Firewall Manipulation",
     MitreAttack = "T1562.004",
     TestID = "581e0f20-13f0-4374-9686-be3abd110ae0"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, FirewallAction, RuleName, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    FirewallAction, RuleName, Severity, ThreatType, MitreAttack, TestID, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -86,6 +92,7 @@ DeviceProcessEvents
 // Purpose: Detect system information gathering using WMIC
 // False Positives: IT scripts, monitoring tools, legitimate admin activity
 // Threshold: Alert when multiple WMIC queries occur in sequence from non-admin processes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -104,7 +111,9 @@ DeviceProcessEvents
     ThreatType = "Discovery - System Enumeration",
     MitreAttack = "T1082",
     TestID = "581e0f20-13f0-4374-9686-be3abd110ae0"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, QueryType, InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, QueryType,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -116,6 +125,7 @@ DeviceProcessEvents
 // Purpose: Detect drive and volume enumeration (pre-encryption reconnaissance)
 // False Positives: Backup software, disk management tools, admin scripts
 // Threshold: Alert when combined with other ransomware indicators
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -134,7 +144,9 @@ DeviceProcessEvents
     ThreatType = "Discovery - Drive Enumeration",
     MitreAttack = "T1083",
     TestID = "581e0f20-13f0-4374-9686-be3abd110ae0"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, EnumType, InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, EnumType,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -146,6 +158,7 @@ DeviceProcessEvents
 // Purpose: Detect BitLocker encryption being enabled, especially with password
 // False Positives: IT BitLocker deployment, legitimate encryption
 // Threshold: Alert on password-based BitLocker (unusual - should be TPM)
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -162,7 +175,10 @@ DeviceProcessEvents
     MitreAttack = "T1486",
     TestID = "581e0f20-13f0-4374-9686-be3abd110ae0",
     AlertNote = iff(UsesPassword, "PASSWORD-BASED BITLOCKER - HIGH RANSOMWARE INDICATOR", "Standard BitLocker encryption")
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, TargetVolume, UsesPassword, UsedSpaceOnly, AlertNote, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, TargetVolume,
+    UsesPassword, UsedSpaceOnly, AlertNote, Severity, ThreatType, MitreAttack, TestID,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -174,6 +190,7 @@ DeviceProcessEvents
 // Purpose: Detect VHD creation which may be used for isolated encryption
 // False Positives: Hyper-V operations, developer VMs, legitimate VHD usage
 // Threshold: Alert when VHD creation is combined with BitLocker commands
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -185,7 +202,9 @@ DeviceProcessEvents
     ThreatType = "Impact - VHD Operations",
     MitreAttack = "T1486",
     TestID = "581e0f20-13f0-4374-9686-be3abd110ae0"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // Alternative: File creation monitoring for VHD files
 DeviceFileEvents
@@ -197,7 +216,9 @@ DeviceFileEvents
     ThreatType = "Impact - VHD File Creation",
     MitreAttack = "T1486",
     TestID = "581e0f20-13f0-4374-9686-be3abd110ae0"
-| project TimeGenerated, DeviceName, InitiatingProcessAccountName, FileName, FolderPath, ActionType, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, ActionType, Severity, ThreatType, MitreAttack, TestID, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================
@@ -209,6 +230,7 @@ DeviceFileEvents
 // Purpose: Detect Volume Shadow Copy deletion - strong ransomware indicator
 // False Positives: Rare - some backup software, disk maintenance
 // Threshold: Alert on any occurrence - very high ransomware correlation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -230,7 +252,10 @@ DeviceProcessEvents
     ThreatType = "Impact - Shadow Copy Deletion (Ransomware Indicator)",
     MitreAttack = "T1490",
     TestID = "581e0f20-13f0-4374-9686-be3abd110ae0"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, DeletionMethod, TargetVolume, QuietMode, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    DeletionMethod, TargetVolume, QuietMode, Severity, ThreatType, MitreAttack, TestID,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -242,6 +267,7 @@ DeviceProcessEvents
 // Purpose: Correlate multiple indicators for high-confidence ransomware detection
 // False Positives: Very rare - combination is highly specific
 // Threshold: Alert immediately on 2+ indicators within 1 hour window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let TimeWindow = 1h;
@@ -270,7 +296,7 @@ let SuspiciousCommands = DeviceProcessEvents
         FileName =~ "diskpart.exe", "T1486-VHDOperation",
         "Other"
     )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     CommandCount = count(),
     TechniquesUsed = make_set(TechniqueCategory),
     UniqueTools = make_set(FileName),
@@ -299,7 +325,11 @@ let SuspiciousCommands = DeviceProcessEvents
     ThreatType = "BitLocker Ransomware Activity Chain",
     MitreAttack = "T1070.001,T1562.004,T1082,T1083,T1486,T1490",
     TestID = "581e0f20-13f0-4374-9686-be3abd110ae0"
-| project TimeGenerated=FirstSeen, DeviceName, AccountName, CommandCount, TechniquesUsed, UniqueTools, AttackStageReached, ThreatScore, Duration=datetime_diff('minute', LastSeen, FirstSeen), Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated=FirstSeen, AccountName,
+    CommandCount, TechniquesUsed, UniqueTools, AttackStageReached, ThreatScore,
+    Duration=datetime_diff('minute', LastSeen, FirstSeen), Severity, ThreatType, MitreAttack,
+    TestID, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 | order by ThreatScore desc
 
 
@@ -310,6 +340,7 @@ let SuspiciousCommands = DeviceProcessEvents
 // ============================================================
 // Real attackers commonly use TEMP, AppData, Public, and ProgramData
 // for staging malicious files before execution
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -337,7 +368,9 @@ DeviceFileEvents
     ThreatType = "Suspicious File in Staging Directory",
     MitreAttack = "T1486",
     TestID = "581e0f20-13f0-4374-9686-be3abd110ae0"
-| project TimeGenerated, DeviceName, InitiatingProcessAccountName, FileName, FolderPath, StagingLocation, FileType, ActionType, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, StagingLocation, FileType, ActionType, Severity, ThreatType, MitreAttack, TestID,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================

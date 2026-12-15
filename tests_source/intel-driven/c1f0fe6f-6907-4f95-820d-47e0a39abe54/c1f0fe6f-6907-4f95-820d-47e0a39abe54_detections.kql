@@ -23,6 +23,7 @@
 // Confidence: HIGH
 // False Positives: Legitimate security testing (coordinate with security team)
 // Threshold: Any execution of matching patterns
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -37,9 +38,10 @@ DeviceProcessEvents
     MitreAttack = "T1562.001",
     TestID = "c1f0fe6f-6907-4f95-820d-47e0a39abe54",
     Confidence = "High"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity,
+    ThreatType, MitreAttack, Confidence, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================================
@@ -48,6 +50,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Security software installation, Windows updates
 // Threshold: Non-system process accessing AMSI provider keys
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceRegistryEvents
@@ -71,9 +74,9 @@ DeviceRegistryEvents
     ThreatType = "AMSI Registry Manipulation",
     MitreAttack = "T1562.001",
     TestID = "c1f0fe6f-6907-4f95-820d-47e0a39abe54"
-| project TimeGenerated, DeviceName, RegistryKey, RegistryValueName,
-    ActionType, InitiatingProcessFileName, InitiatingProcessAccountName,
-    SuspiciousIndicator, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName, ActionType,
+    InitiatingProcessFileName, InitiatingProcessAccountName, SuspiciousIndicator, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
@@ -82,6 +85,7 @@ DeviceRegistryEvents
 // Confidence: MEDIUM-HIGH
 // False Positives: Legitimate .NET application updates, NuGet packages
 // Threshold: Executable download from non-trusted sources
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceNetworkEvents
@@ -107,9 +111,9 @@ DeviceNetworkEvents
         IsSeatbelt or IsGhostPack or IsSharpCollection, "High",
         "Medium"
     )
-| project TimeGenerated, DeviceName, InitiatingProcessFileName,
-    InitiatingProcessCommandLine, RemoteUrl, RemoteIP, RemotePort,
-    Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, RemoteUrl, RemoteIP, RemotePort, Severity, ThreatType,
+    MitreAttack, Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
@@ -118,6 +122,7 @@ DeviceNetworkEvents
 // Confidence: HIGH
 // False Positives: Legitimate .NET applications using WebClient
 // Threshold: WebClient downloading executable content
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -140,9 +145,9 @@ DeviceProcessEvents
     ThreatType = "WebClient Assembly Download",
     MitreAttack = "T1105",
     TestID = "c1f0fe6f-6907-4f95-820d-47e0a39abe54"
-| project TimeGenerated, DeviceName, FileName, ProcessCommandLine,
-    InitiatingProcessFileName, HasAssemblyLoad, HasRemoteUrl,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, HasAssemblyLoad, HasRemoteUrl, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -151,6 +156,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM-HIGH
 // False Positives: Some legitimate security software, debuggers
 // Threshold: Non-system process calling VirtualProtect on system DLLs
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceEvents
@@ -175,9 +181,10 @@ DeviceEvents
     ThreatType = "API Hook Installation Indicator",
     MitreAttack = "T1055",
     TestID = "c1f0fe6f-6907-4f95-820d-47e0a39abe54"
-| project TimeGenerated, DeviceName, ActionType, InitiatingProcessFileName,
-    InitiatingProcessCommandLine, AdditionalFields,
-    IsSystemDLL, IsExecuteReadWrite, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, AdditionalFields, IsSystemDLL, IsExecuteReadWrite, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 
 // ============================================================================
@@ -186,6 +193,7 @@ DeviceEvents
 // Confidence: HIGH
 // False Positives: Legitimate security assessments (coordinate with security team)
 // Threshold: Any execution of Seatbelt patterns
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -204,9 +212,9 @@ DeviceProcessEvents
     MitreAttack = "T1518.001",
     TestID = "c1f0fe6f-6907-4f95-820d-47e0a39abe54",
     Confidence = "High"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, SeatbeltModules, InitiatingProcessFileName,
-    Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, SeatbeltModules, InitiatingProcessFileName, Severity, ThreatType,
+    MitreAttack, Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================================
@@ -215,6 +223,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM
 // False Positives: Some legitimate .NET applications
 // Threshold: Assembly.Load with byte array from network source
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceEvents
@@ -239,9 +248,9 @@ DeviceEvents
     ThreatType = "Reflective .NET Assembly Loading",
     MitreAttack = "T1620",
     TestID = "c1f0fe6f-6907-4f95-820d-47e0a39abe54"
-| project TimeGenerated, DeviceName, ActionType, InitiatingProcessFileName,
-    AdditionalFields, IsReflectiveLoad, HasNetworkOrigin,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, InitiatingProcessFileName,
+    AdditionalFields, IsReflectiveLoad, HasNetworkOrigin, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -250,6 +259,7 @@ DeviceEvents
 // Confidence: HIGH
 // False Positives: Legitimate security testing (coordinate with security team)
 // Threshold: Any file creation matching AMSI bypass patterns in common drop locations
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -280,9 +290,10 @@ DeviceFileEvents
     ThreatType = "AMSI Bypass Tool File Drop",
     MitreAttack = "T1562.001",
     TestID = "c1f0fe6f-6907-4f95-820d-47e0a39abe54"
-| project TimeGenerated, DeviceName, ActionType, FileName, FolderPath, DropLocation,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    IsTrollDisappearKey, IsSeatbelt, IsAMSITool, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, FileName, FolderPath, DropLocation,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, IsTrollDisappearKey, IsSeatbelt,
+    IsAMSITool, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================================
@@ -291,6 +302,7 @@ DeviceFileEvents
 // Confidence: HIGH
 // False Positives: Very rare (requires multiple correlated indicators)
 // Threshold: 2+ indicators within 10-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let AMSIRegistryEvents = DeviceRegistryEvents
@@ -308,7 +320,8 @@ let SuspiciousProcesses = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where FileName matches regex @"(?i)(troll|amsi.*bypass|seatbelt)"
     or ProcessCommandLine has_any ("AMSI", "Assembly.Load", "WebClient")
-| summarize ProcessCount = count() by DeviceName, bin(TimeGenerated, 10m)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    ProcessCount = count() by DeviceName, bin(TimeGenerated, 10m)
 | where ProcessCount >= 1;
 // Correlate all indicators
 AMSIRegistryEvents
@@ -320,13 +333,10 @@ AMSIRegistryEvents
     iff(isnotnull(ProcessCount), 1, 0)
 )
 | where IndicatorCount >= 2
-| project DeviceName, TimeGenerated, RegistryEventCount, DownloadCount, ProcessCount,
-    IndicatorCount,
-    Severity = "Critical",
-    ThreatType = "AMSI Bypass Attack Chain",
-    MitreAttack = "T1562.001",
-    TestID = "c1f0fe6f-6907-4f95-820d-47e0a39abe54",
-    Confidence = "High"
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryEventCount, DownloadCount,
+    ProcessCount, IndicatorCount, Severity = "Critical", ThreatType = "AMSI Bypass Attack Chain",
+    MitreAttack = "T1562.001", TestID = "c1f0fe6f-6907-4f95-820d-47e0a39abe54", Confidence = "High",
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
@@ -335,6 +345,7 @@ AMSIRegistryEvents
 // Confidence: MEDIUM
 // False Positives: Security tools checking AMSI status
 // Threshold: Non-security process querying AMSI provider information
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -350,8 +361,9 @@ DeviceProcessEvents
     ThreatType = "AMSI Provider Enumeration",
     MitreAttack = "T1518.001",
     TestID = "c1f0fe6f-6907-4f95-820d-47e0a39abe54"
-| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
-    InitiatingProcessFileName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -359,6 +371,7 @@ DeviceProcessEvents
 // Purpose: Detect known AMSI bypass tools by hash
 // Confidence: HIGH
 // False Positives: None (known malicious hashes)
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -372,8 +385,9 @@ DeviceFileEvents
     // Add SHA1 hashes here
     ""
 )
-| project TimeGenerated, DeviceName, FileName, FolderPath, SHA256, SHA1,
-    InitiatingProcessFileName, ActionType
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, SHA256, SHA1,
+    InitiatingProcessFileName, ActionType, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "Known AMSI Bypass Tool Hash",

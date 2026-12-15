@@ -25,6 +25,7 @@
 // Confidence: HIGH
 // False Positives: Legitimate cleanup scripts, user emptying folders
 // Threshold: 50+ document files deleted within 5-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -32,7 +33,7 @@ DeviceFileEvents
 | where ActionType == "FileDeleted"
 | where FileName endswith_any (".docx", ".xlsx", ".pdf", ".txt", ".pptx", ".sql", ".bak", ".csv", ".ppt", ".doc", ".zip")
 | where FolderPath !startswith "C:\\F0\\"  // Exclude test directory artifacts
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     DeletedCount = count(),
     FileTypes = make_set(tostring(split(FileName, ".")[-1])),
     FirstDeletion = min(TimeGenerated),
@@ -55,8 +56,10 @@ DeviceFileEvents
     MitreAttack = "T1490",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "High"
-| project TimeGenerated = FirstDeletion, DeviceName, AccountName, InitiatingProcessFileName,
-    DeletedCount, DeletionRate, AffectedFolders, FileTypes, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstDeletion, AccountName,
+    InitiatingProcessFileName, DeletedCount, DeletionRate, AffectedFolders, FileTypes, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 
 // ============================================================================
@@ -65,6 +68,7 @@ DeviceFileEvents
 // Confidence: HIGH
 // False Positives: Legitimate backup operations, user archiving
 // Threshold: Archive operations with exfiltration indicators or from C:\F0
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -86,7 +90,7 @@ DeviceProcessEvents
     ProcessCommandLine has "_Data_", "Location Archive",
     "Unknown Archive"
 )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     RarProcessCount = count(),
     ExfiltrationRisk = max(ExfiltrationRisk),
     ArchiveTypes = make_set(ArchiveType),
@@ -101,8 +105,10 @@ DeviceProcessEvents
     MitreAttack = "T1560.001",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "High"
-| project TimeGenerated = FirstProcess, DeviceName, AccountName, RarProcessCount,
-    ExfiltrationRisk, ArchiveTypes, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstProcess, AccountName,
+    RarProcessCount, ExfiltrationRisk, ArchiveTypes, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -157,6 +163,7 @@ DeviceFileEvents
 // Confidence: MEDIUM-HIGH
 // False Positives: Legitimate parallel backup operations
 // Threshold: Multiple archive processes within short time window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -170,7 +177,7 @@ DeviceProcessEvents
     ProcessCommandLine has "-v", "Volume Splitting",
     "Standard Compression"
 )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     CompressionJobs = count(),
     CompressionTypes = make_set(CompressionIndicator),
     ProcessCommands = make_set(ProcessCommandLine),
@@ -185,8 +192,10 @@ DeviceProcessEvents
     MitreAttack = "T1560.001",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "Medium"
-| project TimeGenerated = FirstJob, DeviceName, AccountName, CompressionJobs, Duration,
-    CompressionTypes, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstJob, AccountName,
+    CompressionJobs, Duration, CompressionTypes, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -195,6 +204,7 @@ DeviceProcessEvents
 // Confidence: CRITICAL
 // False Positives: Very rare - requires multiple correlated indicators
 // Threshold: 2+ indicators within 15-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let MassFileOps = DeviceFileEvents
@@ -202,27 +212,28 @@ let MassFileOps = DeviceFileEvents
 | where ActionType in ("FileCreated", "FileDeleted")
 | where FolderPath !startswith "C:\\F0\\"
 | where FileName endswith_any (".docx", ".xlsx", ".pdf", ".txt", ".csv", ".sql")
-| summarize FileOps = count() by DeviceName, AccountName, bin(TimeGenerated, 5m)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    FileOps = count() by DeviceName, InitiatingProcessAccountName, bin(TimeGenerated, 5m)
 | where FileOps > 100
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 let WinRARActivity = DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName in~ ("WinRAR.exe", "rar.exe", "Rar.exe")
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 let EncryptionFiles = DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where FileName endswith ".safepay" or FileName contains "readme_safepay"
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 let PowerShellBypass = DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where ProcessCommandLine has_all ("powershell", "Bypass")
 | where ProcessCommandLine has_any ("safepay", "ransomware", ".ps1")
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 // Correlate all indicators
 MassFileOps
-| join kind=inner (WinRARActivity) on DeviceName, AccountName
-| join kind=inner (PowerShellBypass) on DeviceName, AccountName
-| join kind=leftouter (EncryptionFiles) on DeviceName, AccountName
+| join kind=inner (WinRARActivity) on DeviceName, InitiatingProcessAccountName
+| join kind=inner (PowerShellBypass) on DeviceName, InitiatingProcessAccountName
+| join kind=leftouter (EncryptionFiles) on DeviceName, InitiatingProcessAccountName
 | extend ThreatScore = case(
     isnotempty(DeviceName2), 100,  // All indicators including encryption
     95  // Mass operations + WinRAR + PowerShell bypass
@@ -234,8 +245,9 @@ MassFileOps
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "Critical",
     HasEncryption = isnotempty(DeviceName2)
-| project DeviceName, AccountName, ThreatScore, HasEncryption,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, ThreatScore,
+    HasEncryption, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -244,6 +256,7 @@ MassFileOps
 // Confidence: HIGH
 // False Positives: Users opening files named with ransom-related keywords
 // Threshold: Notepad launched with ransomware-specific file names
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -251,7 +264,7 @@ DeviceProcessEvents
 | where FileName =~ "notepad.exe"
 | where ProcessCommandLine has_any ("readme_safepay", "RANSOM", "DECRYPT", "safepay", "HOW_TO_DECRYPT")
 | extend RansomNoteName = extract(@"([^\\\s]+\.txt)", 1, ProcessCommandLine)
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     RansomNoteDisplays = count(),
     DisplayCommands = make_set(ProcessCommandLine),
     NoteNames = make_set(RansomNoteName),
@@ -263,8 +276,9 @@ DeviceProcessEvents
     MitreAttack = "T1486",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "High"
-| project TimeGenerated = FirstDisplay, DeviceName, AccountName, InitiatingProcessFileName,
-    RansomNoteDisplays, NoteNames, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstDisplay, AccountName,
+    InitiatingProcessFileName, RansomNoteDisplays, NoteNames, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -273,6 +287,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM
 // False Positives: Legitimate file synchronization, backup restoration
 // Threshold: 100+ files created in user directory within 5 minutes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -280,7 +295,7 @@ DeviceFileEvents
 | where ActionType == "FileCreated"
 | where FolderPath has_any ("Documents", "Desktop", "Users")
 | where FileName endswith_any (".docx", ".xlsx", ".pdf", ".txt", ".csv", ".sql", ".bak", ".ppt")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FilesCreated = count(),
     FileTypes = make_set(tostring(split(FileName, ".")[-1])),
     FirstCreation = min(TimeGenerated),
@@ -296,8 +311,10 @@ DeviceFileEvents
     MitreAttack = "T1005",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "Medium"
-| project TimeGenerated = FirstCreation, DeviceName, AccountName, InitiatingProcessFileName,
-    FilesCreated, CreationRate, UniqueDirectories, FileTypes, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstCreation, AccountName,
+    InitiatingProcessFileName, FilesCreated, CreationRate, UniqueDirectories, FileTypes, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 
 // ============================================================================
@@ -306,6 +323,7 @@ DeviceFileEvents
 // Confidence: HIGH
 // False Positives: Legitimate admin scripts with execution policy bypass
 // Threshold: PowerShell with bypass flag executing .ps1 from suspicious locations
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -327,8 +345,9 @@ DeviceProcessEvents
     MitreAttack = "T1059.001",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "High"
-| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine, ScriptPath,
-    SuspiciousIndicators, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    ScriptPath, SuspiciousIndicators, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -337,6 +356,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM
 // False Positives: Legitimate organizational folder creation
 // Threshold: Multiple department-like directories created rapidly
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -344,12 +364,12 @@ DeviceFileEvents
 | where ActionType == "FolderCreated" or ActionType == "FileCreated"
 | where FolderPath has_any ("Finance", "HR", "Legal", "IT", "Sales", "Executive", "fortika-test")
 | where FolderPath has_any ("Documents", "Desktop", "Users")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     DirectoriesCreated = dcount(FolderPath),
     DepartmentNames = make_set(extract(@"(Finance|HR|Legal|IT|Sales|Executive)", 1, FolderPath)),
     FirstCreation = min(TimeGenerated),
     SamplePaths = take_any(FolderPath, 10)
-    by DeviceName, InitiatingProcessFileName, AccountName, bin(TimeGenerated, 5m)
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(TimeGenerated, 5m)
 | where DirectoriesCreated > 5 or array_length(DepartmentNames) >= 3
 | extend
     Severity = case(array_length(DepartmentNames) >= 5, "High", "Medium"),
@@ -357,8 +377,10 @@ DeviceFileEvents
     MitreAttack = "T1083",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "Medium"
-| project TimeGenerated = FirstCreation, DeviceName, AccountName, InitiatingProcessFileName,
-    DirectoriesCreated, DepartmentNames, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstCreation,
+    InitiatingProcessAccountName, InitiatingProcessFileName, DirectoriesCreated, DepartmentNames,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -367,6 +389,7 @@ DeviceFileEvents
 // Confidence: HIGH
 // False Positives: Legitimate F0RT1KA security testing
 // Threshold: Any executable created in C:\F0
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -375,7 +398,7 @@ DeviceFileEvents
 | where FolderPath startswith "C:\\F0"
 | where FileName endswith_any (".exe", ".dll", ".ps1", ".bat", ".cmd", ".vbs")
 | extend FileType = tostring(split(FileName, ".")[-1])
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FilesDropped = count(),
     FileTypes = make_set(FileType),
     FileNames = make_set(FileName),
@@ -392,8 +415,10 @@ DeviceFileEvents
     MitreAttack = "T1105",
     TestID = "109266e2-2310-40ea-9f63-b97e4b7fda61",
     Confidence = "High"
-| project TimeGenerated = FirstDrop, DeviceName, AccountName, InitiatingProcessFileName,
-    FilesDropped, FileNames, FileTypes, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstDrop, AccountName,
+    InitiatingProcessFileName, FilesDropped, FileNames, FileTypes, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath,
+    SHA1
 
 
 // ============================================================================

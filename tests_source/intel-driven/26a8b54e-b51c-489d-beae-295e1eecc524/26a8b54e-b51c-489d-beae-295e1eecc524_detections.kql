@@ -11,6 +11,7 @@
 //       infostealer kill chain; the categories below cover every
 //       technique family the chain exercises (delivery, injection,
 //       credential access, collection, exfiltration, correlation).
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 // ------------------------------------------------------------
@@ -27,9 +28,10 @@ DeviceProcessEvents
 | where ProcessCommandLine has_any ("-encodedcommand", " -enc ")
 | where ProcessCommandLine has_any ("-windowstyle hidden", "-w hidden", "-window hidden", " -wh ", "-w 1")
 | extend RunDialogLaunched = InitiatingProcessFileName =~ "explorer.exe"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, RunDialogLaunched,
-          InitiatingProcessFileName, InitiatingProcessFolderPath, SHA256
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    RunDialogLaunched, InitiatingProcessFileName, InitiatingProcessFolderPath, SHA256,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 2: mshta.exe Remote HTTP Fetch LOLBin (T1204.002)
@@ -42,9 +44,10 @@ DeviceProcessEvents
 DeviceProcessEvents
 | where FileName =~ "mshta.exe"
 | where ProcessCommandLine has_any ("http://", "https://")
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessFolderPath, SHA256
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, SHA256, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 3: Browser-Updater Masquerade from User-Writable Path (T1055.003)
@@ -60,9 +63,10 @@ DeviceProcessEvents
 | where FileName in~ ("microsoftedgeupdate.exe", "googleupdate.exe")
 | where FolderPath has_any (@"C:\Users\", @"\AppData\", @"\Temp\", @"C:\ProgramData\")
 | where FolderPath !has @"\Google\Update\GoogleUpdate.exe"
-| project TimeGenerated, DeviceName, AccountName, FolderPath, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessFolderPath, SHA256
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FolderPath, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, SHA256, InitiatingProcessParentFileName,
+    FileName, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 4: Cross-Process Thread Creation into Browser / Updater-Host Anomaly
@@ -81,17 +85,19 @@ union isfuzzy=true
     | where InitiatingProcessFileName in~ ("microsoftedgeupdate.exe", "googleupdate.exe")
     | where InitiatingProcessFolderPath has_any (@"C:\Users\", @"\AppData\", @"\Temp\")
     | project TimeGenerated, DeviceName, Signal = "Browser-named child of user-path updater",
-              FileName, FolderPath, ProcessCommandLine, InitiatingProcessFileName,
-              InitiatingProcessFolderPath, SHA256),
+        FileName, FolderPath, ProcessCommandLine, InitiatingProcessFileName,
+        InitiatingProcessFolderPath, SHA256, Timestamp, DeviceId, ReportId,
+        InitiatingProcessParentFileName),
     (DeviceEvents
     | where ActionType in~ ("CreateRemoteThreadApi", "SetThreadContext")
     | extend TargetProcess = tostring(parse_json(AdditionalFields).TargetProcessFileName)
     | where TargetProcess in~ ("chrome.exe", "msedge.exe", "firefox.exe")
     | extend InjectorProcess = tostring(parse_json(AdditionalFields).ProcessFileName)
     | where InjectorProcess !in~ ("chrome.exe", "msedge.exe", "firefox.exe")
-    | project TimeGenerated, DeviceName, Signal = "Remote thread / thread-context write into browser",
-              ActionType, TargetProcess, InjectorProcess,
-              InitiatingProcessFileName, ProcessCommandLine, AdditionalFields)
+    | project TimeGenerated, DeviceName,
+        Signal = "Remote thread / thread-context write into browser", ActionType, TargetProcess,
+        InjectorProcess, InitiatingProcessFileName, ProcessCommandLine, AdditionalFields, Timestamp,
+        DeviceId, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName)
 | order by TimeGenerated desc
 
 // ------------------------------------------------------------
@@ -112,10 +118,10 @@ DeviceFileEvents
                                         "googleupdate.exe", "microsoftedgeupdate.exe",
                                         "setup.exe", "installer.exe")
 | where InitiatingProcessFolderPath !has_any (@"C:\Program Files", @"C:\Program Files (x86)")
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-          InitiatingProcessFileName, InitiatingProcessFolderPath,
-          InitiatingProcessCommandLine, ReportId
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessCommandLine,
+    InitiatingProcessParentFileName, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 6: KeePass / Gecko / Crypto-Wallet Store Collection (T1555 / T1005)
@@ -133,10 +139,10 @@ DeviceFileEvents
 | where (FileName endswith ".kdbx"
         or FileName in~ ("key4.db", "logins.json", "signons.sqlite"))
     or FolderPath has @"Local Extension Settings\nkbihfbeogaeaoehlefnkodbefgpgknn"
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-          InitiatingProcessFileName, InitiatingProcessFolderPath,
-          InitiatingProcessCommandLine, ReportId
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessCommandLine,
+    InitiatingProcessParentFileName, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 7: Chromium elevation_service COM Activation by Unexpected Caller
@@ -156,10 +162,10 @@ DeviceProcessEvents
 | where InitiatingProcessFileName !in~ ("chrome.exe", "msedge.exe", "setup.exe",
                                         "googleupdate.exe", "microsoftedgeupdate.exe",
                                         "chrmstp.exe", "svchost.exe", "services.exe")
-| project TimeGenerated, DeviceName, AccountName, FolderPath,
-          InitiatingProcessFileName, InitiatingProcessFolderPath,
-          InitiatingProcessCommandLine, InitiatingProcessSHA256
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessCommandLine,
+    InitiatingProcessSHA256, InitiatingProcessParentFileName, FileName, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 8: LummaC2 Channel — /c2sock + act=live + TeslaBrowser UA
@@ -176,14 +182,15 @@ union isfuzzy=true
     (DeviceNetworkEvents
     | where RemoteUrl has_any ("/c2sock", "act=live", "lid=")
     | where InitiatingProcessFileName !in~ ("chrome.exe", "msedge.exe", "firefox.exe")
-    | project TimeGenerated, DeviceName, RemoteUrl, RemoteIP, RemotePort,
-              InitiatingProcessFileName, InitiatingProcessCommandLine,
-              BytesSent, Signal = "LummaC2 URI/form pattern"),
+    | project TimeGenerated, DeviceName, RemoteUrl, RemoteIP, RemotePort, InitiatingProcessFileName,
+        InitiatingProcessCommandLine, BytesSent, Signal = "LummaC2 URI/form pattern", Timestamp,
+        DeviceId, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     (DeviceNetworkEvents
     | where tostring(AdditionalFields) has "TeslaBrowser"
-    | project TimeGenerated, DeviceName, RemoteUrl, RemoteIP, RemotePort,
-              InitiatingProcessFileName, InitiatingProcessCommandLine,
-              BytesSent, Signal = "LummaC2 hardcoded User-Agent (HTTP-layer telemetry)")
+    | project TimeGenerated, DeviceName, RemoteUrl, RemoteIP, RemotePort, InitiatingProcessFileName,
+        InitiatingProcessCommandLine, BytesSent,
+        Signal = "LummaC2 hardcoded User-Agent (HTTP-layer telemetry)", Timestamp, DeviceId,
+        ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName)
 | order by TimeGenerated desc
 
 // ------------------------------------------------------------
@@ -196,24 +203,28 @@ union isfuzzy=true
 let MasqUpdater = DeviceProcessEvents
 | where FileName in~ ("microsoftedgeupdate.exe", "googleupdate.exe")
 | where FolderPath has_any (@"C:\Users\", @"\AppData\", @"\Temp\")
-| project MasqTime = TimeGenerated, DeviceId, DeviceName,
-          UpdaterPath = FolderPath, UpdaterCmd = ProcessCommandLine;
+| project MasqTime = TimeGenerated, DeviceId, DeviceName, UpdaterPath = FolderPath,
+    UpdaterCmd = ProcessCommandLine, Timestamp, ReportId, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let CredCopy = DeviceFileEvents
 | where FileName in~ ("Login Data", "Cookies", "Web Data", "Local State", "key4.db", "logins.json")
     or FileName endswith ".kdbx"
     or FolderPath has @"Local Extension Settings\nkbihfbeogaeaoehlefnkodbefgpgknn"
 | where InitiatingProcessFileName !in~ ("chrome.exe", "msedge.exe", "firefox.exe")
-| project CredTime = TimeGenerated, DeviceId, StolenStore = FileName,
-          StorePath = FolderPath, ThiefProcess = InitiatingProcessFileName;
+| project CredTime = TimeGenerated, DeviceId, StolenStore = FileName, StorePath = FolderPath,
+    ThiefProcess = InitiatingProcessFileName, Timestamp, ReportId, DeviceName,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let C2Beacon = DeviceNetworkEvents
 | where RemoteUrl has_any ("/c2sock", "act=live") or tostring(AdditionalFields) has "TeslaBrowser"
 | project C2Time = TimeGenerated, DeviceId, RemoteUrl, RemoteIP,
-          C2Process = InitiatingProcessFileName;
+    C2Process = InitiatingProcessFileName, Timestamp, ReportId, DeviceName,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 MasqUpdater
 | join kind=inner CredCopy on DeviceId
 | join kind=inner C2Beacon on DeviceId
 | where CredTime between (MasqTime .. MasqTime + 60m)
     and C2Time between (MasqTime .. MasqTime + 60m)
-| project MasqTime, CredTime, C2Time, DeviceName, UpdaterPath, UpdaterCmd,
-          ThiefProcess, StolenStore, StorePath, RemoteUrl, RemoteIP, C2Process
+| project Timestamp, DeviceId, ReportId, DeviceName, MasqTime, CredTime, C2Time, UpdaterPath,
+    UpdaterCmd, ThiefProcess, StolenStore, StorePath, RemoteUrl, RemoteIP, C2Process,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | order by MasqTime desc

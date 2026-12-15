@@ -20,6 +20,7 @@
 // False Positives: Legitimate software updaters using hidden PowerShell
 //                  with Invoke-WebRequest, SCCM/Intune scripts.
 // Threshold: Any single match warrants investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -32,9 +33,9 @@ DeviceProcessEvents
     "Net.WebClient", "DownloadFile", "DownloadString",
     "(New-Object System.Net.WebClient)"
 )
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, ProcessCommandLine, ProcessId,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    ProcessId, InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "PowerShell Download Cradle with Hidden Window",
@@ -51,6 +52,7 @@ DeviceProcessEvents
 // False Positives: IT automation scripts using -ExecutionPolicy Bypass,
 //                  package managers (chocolatey, winget scripts).
 // Threshold: Correlate with file creation events for higher confidence.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -63,9 +65,9 @@ DeviceProcessEvents
     "Net.WebClient", "DownloadFile",
     "-outf", "-OutFile"
 )
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, ProcessCommandLine, ProcessId,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    ProcessId, InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "PowerShell Bypass with Web Download",
@@ -84,6 +86,7 @@ DeviceProcessEvents
 // False Positives: Legitimate Azure-integrated applications, Azure DevOps agents,
 //                  Azure CLI tools, Microsoft 365 sync clients.
 // Threshold: Correlate with process reputation and prior PowerShell activity.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
@@ -95,9 +98,9 @@ DeviceNetworkEvents
     "svchost.exe", "MicrosoftEdgeUpdate.exe",
     "MsSense.exe", "MsMpEng.exe"
 )
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    RemoteIP, RemotePort, RemoteUrl
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, RemoteIP, RemotePort, RemoteUrl,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Azure CDN Domain Fronting C2",
@@ -115,6 +118,7 @@ DeviceNetworkEvents
 // False Positives: PDF creation tools that bundle helper executables,
 //                  software installation with documentation.
 // Threshold: Correlate with user downloads or email attachment extraction.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -131,7 +135,9 @@ DeviceFileEvents
 ) on DeviceName
 | where ExeFolderPath == FolderPath
 | where abs(datetime_diff('second', TimeGenerated, ExeTime)) < 60
-| project TimeGenerated, DeviceName, PdfFileName=FileName, ExeFileName, FolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, PdfFileName=FileName, ExeFileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "PDF Lure with Co-located Executable",
@@ -149,6 +155,7 @@ DeviceFileEvents
 //          of the complete attack chain.
 // False Positives: Very low - requires all three indicators on same host.
 // Threshold: Any match should trigger immediate investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let PowerShellDownloads = DeviceProcessEvents
 | where TimeGenerated > ago(30m)
@@ -165,12 +172,15 @@ let SuspiciousFiles = DeviceFileEvents
 | where TimeGenerated > ago(30m)
 | where FileName endswith ".exe" or FileName endswith ".pdf"
 | where FolderPath has "Users" and FolderPath !has "Program Files"
-| summarize FileTime=min(TimeGenerated), FileCount=count() by DeviceName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    FileTime=min(TimeGenerated), FileCount=count() by DeviceName
 | where FileCount >= 2;
 PowerShellDownloads
 | join kind=inner AzureCDNConnections on DeviceName
 | join kind=inner SuspiciousFiles on DeviceName
-| project DeviceName, PSTime, NetTime, FileTime, FileCount
+| project Timestamp, DeviceId, ReportId, DeviceName, PSTime, NetTime, FileTime, FileCount,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "UNK_RobotDreams Multi-Stage Attack Chain",

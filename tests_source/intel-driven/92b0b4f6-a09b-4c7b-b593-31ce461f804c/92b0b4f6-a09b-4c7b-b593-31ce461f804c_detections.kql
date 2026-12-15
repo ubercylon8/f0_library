@@ -18,16 +18,16 @@
 // Confidence: HIGH
 // False Positives: Legitimate administrative scripts launched via shortcuts
 // Threshold: Any occurrence warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(24h)
 | where FileName endswith ".lnk"
 | where ActionType in ("FileCreated", "FileModified")
 | where InitiatingProcessFileName !in~ ("explorer.exe", "SearchProtocolHost.exe", "msiexec.exe")
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, FolderPath, ActionType,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    FileSize
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, ActionType, InitiatingProcessFileName, InitiatingProcessCommandLine, FileSize,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Malicious Shortcut File Creation",
@@ -42,20 +42,21 @@ DeviceFileEvents
 // Confidence: HIGH
 // False Positives: Legitimate IT management scripts querying AV status
 // Threshold: Alert on any non-SCCM/Intune-managed VBScript WMI enumeration
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName in~ ("cscript.exe", "wscript.exe")
 | where ProcessCommandLine has_any (".vbs", ".vbe")
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | join kind=leftouter (
     DeviceEvents
-    | where TimeGenerated > ago(1h)
+    | where Timestamp > ago(1h)
     | where ActionType == "WmiQuery"
     | where AdditionalFields has_any ("SecurityCenter2", "AntiVirusProduct", "MSFT_MpComputerStatus")
-    | project WmiTime=TimeGenerated, DeviceName, WmiQuery=AdditionalFields
+    | project WmiTime=Timestamp, DeviceName, WmiQuery=AdditionalFields
 ) on DeviceName
 | extend
     Severity = "High",
@@ -71,6 +72,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Some enterprise automation tools use encoded commands from cmd
 // Threshold: Encoded payload > 100 chars from suspicious parent = alert
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -80,10 +82,9 @@ DeviceProcessEvents
 | extend EncodedPayload = extract("-[Ee]n[codedCmamnd]*\\s+(\\S+)", 1, ProcessCommandLine)
 | extend EncodedCmdLength = strlen(EncodedPayload)
 | where EncodedCmdLength > 100
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    FileName, ProcessCommandLine,
-    EncodedCmdLength
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, FileName, ProcessCommandLine, EncodedCmdLength,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "TAMECAT Fileless PowerShell Execution",
@@ -99,15 +100,16 @@ DeviceProcessEvents
 // Confidence: CRITICAL
 // False Positives: Very low -- headless conhost spawning PowerShell is rare
 // Threshold: Any occurrence
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName =~ "conhost.exe"
 | where ProcessCommandLine has "--headless"
 | where ProcessCommandLine has_any ("powershell.exe", "pwsh.exe", "cmd.exe")
-| project TimeGenerated, DeviceName, AccountName,
-    FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessId
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessId, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Headless Conhost Execution Chain",
@@ -122,15 +124,16 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Some legitimate software uses Run keys for startup scripts
 // Threshold: Alert on values targeting cscript/wscript with .vbs argument
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | where TimeGenerated > ago(24h)
 | where RegistryKey has @"CurrentVersion\Run"
 | where ActionType == "RegistryValueSet"
 | where RegistryValueData has_any ("cscript", "wscript", "mshta", "powershell", ".vbs", ".vbe", ".js", ".jse", ".wsf")
-| project TimeGenerated, DeviceName, AccountName,
-    RegistryKey, RegistryValueName, RegistryValueData,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, RegistryKey,
+    RegistryValueName, RegistryValueData, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Script-Based Registry Run Key Persistence",
@@ -146,14 +149,15 @@ DeviceRegistryEvents
 // Confidence: CRITICAL (very rare legitimate use)
 // False Positives: Enterprise login scripts managed via GPO (rare)
 // Threshold: Any modification to this value
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | where TimeGenerated > ago(24h)
 | where RegistryValueName =~ "UserInitMprLogonScript"
 | where ActionType == "RegistryValueSet"
-| project TimeGenerated, DeviceName, AccountName,
-    RegistryKey, RegistryValueName, RegistryValueData,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, RegistryKey,
+    RegistryValueName, RegistryValueData, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "UserInitMprLogonScript Persistence - Rare Technique",
@@ -168,25 +172,28 @@ DeviceRegistryEvents
 // Confidence: CRITICAL (dual persistence is very high signal)
 // False Positives: Extremely low
 // Threshold: 2+ persistence mechanisms created within 1 hour
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let RunKeyChanges = DeviceRegistryEvents
 | where TimeGenerated > ago(1h)
 | where RegistryKey has @"CurrentVersion\Run"
 | where ActionType == "RegistryValueSet"
 | where RegistryValueData has_any ("cscript", "wscript", ".vbs", ".vbe", ".js", "powershell")
-| project TimeGenerated, DeviceName, AccountName, RegistryKey, RegistryValueName, RegistryValueData,
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, RegistryKey, RegistryValueName, RegistryValueData,
     InitiatingProcessFileName;
 let LogonScriptChanges = DeviceRegistryEvents
 | where TimeGenerated > ago(1h)
 | where RegistryValueName =~ "UserInitMprLogonScript"
 | where ActionType == "RegistryValueSet"
-| project TimeGenerated, DeviceName, AccountName, RegistryKey, RegistryValueName, RegistryValueData,
-    InitiatingProcessFileName;
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, RegistryKey, RegistryValueName,
+    RegistryValueData, InitiatingProcessFileName, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 RunKeyChanges
 | union LogonScriptChanges
-| summarize PersistenceCount=count(), Mechanisms=make_set(RegistryValueName),
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    PersistenceCount=count(), Mechanisms=make_set(RegistryValueName),
     FirstChange=min(TimeGenerated), LastChange=max(TimeGenerated)
-    by DeviceName, AccountName
+    by DeviceName, InitiatingProcessAccountName
 | where PersistenceCount >= 2
 | extend
     Severity = "Critical",
@@ -202,6 +209,7 @@ RunKeyChanges
 // Confidence: HIGH
 // False Positives: Backup software, browser profile migration tools
 // Threshold: Any non-browser process accessing Login Data files
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -219,9 +227,9 @@ DeviceFileEvents
     "MsMpEng.exe", "MpCopyAccelerator.exe", "SearchProtocolHost.exe",
     "SecurityHealthSystray.exe", "OneDrive.exe"
 )
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    FileName, FolderPath, ActionType
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, FileName, FolderPath, ActionType,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Browser Credential Database Access",
@@ -237,13 +245,15 @@ DeviceFileEvents
 // Confidence: HIGH
 // False Positives: Developers using browser debugging, CI/CD test runners
 // Threshold: Non-developer context launching browser with debug port
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName in~ ("msedge.exe", "chrome.exe", "brave.exe")
 | where ProcessCommandLine has "--remote-debugging-port"
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, FileName, ProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    FileName, ProcessCommandLine, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 | extend DebugPort = extract("--remote-debugging-port=(\\d+)", 1, ProcessCommandLine)
 | extend
     Severity = "High",
@@ -259,6 +269,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM
 // False Positives: Legitimate applications using DPAPI for their own credential storage
 // Threshold: DPAPI calls from unsigned or non-standard binaries
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceEvents
 | where TimeGenerated > ago(1h)
@@ -269,9 +280,9 @@ DeviceEvents
     "explorer.exe", "lsass.exe", "svchost.exe",
     "MsMpEng.exe", "SecurityHealthService.exe"
 )
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    ActionType, AdditionalFields
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ActionType, AdditionalFields, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "DPAPI Credential Decryption Attempt",
@@ -287,14 +298,15 @@ DeviceEvents
 // Confidence: HIGH
 // False Positives: Custom bots running on workstations (should be servers)
 // Threshold: Any non-Telegram desktop process connecting to api.telegram.org
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
 | where RemoteUrl has "api.telegram.org" or RemoteUrl has "telegram.org"
 | where InitiatingProcessFileName !in~ ("Telegram.exe", "TelegramDesktop.exe", "Updater.exe")
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    RemoteUrl, RemoteIP, RemotePort, ActionType
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, RemoteUrl, RemoteIP, RemotePort,
+    ActionType, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "Telegram API C2 Communication",
@@ -309,6 +321,7 @@ DeviceNetworkEvents
 // Confidence: MEDIUM
 // False Positives: Legitimate file upload services, telemetry, updates
 // Threshold: POST > 4KB to external endpoints from non-browser processes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
@@ -316,9 +329,9 @@ DeviceNetworkEvents
 | where RemotePort in (443, 8443)
 | where RemoteUrl has_any ("httpbin.org", "paste", "webhook", "requestbin", "ngrok", "pipedream")
 | where InitiatingProcessFileName !in~ ("chrome.exe", "msedge.exe", "firefox.exe", "Teams.exe", "OneDrive.exe", "outlook.exe")
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    RemoteUrl, RemoteIP, RemotePort
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, RemoteUrl, RemoteIP, RemotePort,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "HTTPS POST Exfiltration to External Service",
@@ -333,15 +346,16 @@ DeviceNetworkEvents
 // Confidence: HIGH
 // False Positives: Developers using FTP clients (should be restricted)
 // Threshold: Any outbound FTP connection from a workstation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
 | where RemotePort == 21
 | where ActionType == "ConnectionSuccess"
 | where InitiatingProcessFileName !in~ ("svchost.exe", "FileZilla.exe", "winscp.exe", "explorer.exe")
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    RemoteUrl, RemoteIP, RemotePort
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, RemoteUrl, RemoteIP, RemotePort,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "FTP Outbound Connection from Workstation",
@@ -357,6 +371,7 @@ DeviceNetworkEvents
 // Confidence: HIGH
 // False Positives: Security audit scripts checking Defender status
 // Threshold: Multiple TAMECAT indicators in single script block
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceEvents
 | where TimeGenerated > ago(1h)
@@ -379,9 +394,9 @@ DeviceEvents
     "Get-NetIPAddress",
     "COMPUTERNAME"
 )
-| project TimeGenerated, DeviceName, AccountName,
-    ActionType, AdditionalFields,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ActionType, AdditionalFields,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "TAMECAT PowerShell Fingerprinting Activity",
@@ -397,51 +412,56 @@ DeviceEvents
 // Confidence: CRITICAL
 // False Positives: Extremely low -- requires multiple diverse indicators
 // Threshold: 3+ distinct technique indicators
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let VBScriptExec = DeviceProcessEvents
 | where TimeGenerated > ago(4h)
 | where FileName in~ ("cscript.exe", "wscript.exe")
 | where ProcessCommandLine has_any (".vbs", ".vbe")
 | extend Indicator = "VBScript Execution"
-| project TimeGenerated, DeviceName, AccountName, Indicator;
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator;
 let PSEncodedCmd = DeviceProcessEvents
 | where TimeGenerated > ago(4h)
 | where FileName =~ "powershell.exe"
 | where ProcessCommandLine has_any ("-EncodedCommand", "-enc ", "-ec ")
 | extend Indicator = "Encoded PowerShell"
-| project TimeGenerated, DeviceName, AccountName, Indicator;
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator;
 let RegistryPersistence = DeviceRegistryEvents
 | where TimeGenerated > ago(4h)
 | where RegistryValueName =~ "UserInitMprLogonScript"
    or (RegistryKey has @"CurrentVersion\Run" and RegistryValueData has_any ("cscript", "wscript", ".vbs"))
 | extend Indicator = "Persistence Mechanism"
-| project TimeGenerated, DeviceName, AccountName, Indicator;
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator;
 let BrowserCredAccess = DeviceFileEvents
 | where TimeGenerated > ago(4h)
 | where FolderPath has "Login Data" or FolderPath has "Cookies"
 | where FolderPath has_any ("Chrome", "Edge")
 | where InitiatingProcessFileName !in~ ("chrome.exe", "msedge.exe")
 | extend Indicator = "Browser Credential Access"
-| project TimeGenerated, DeviceName, AccountName, Indicator;
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator;
 let TelegramC2 = DeviceNetworkEvents
 | where TimeGenerated > ago(4h)
 | where RemoteUrl has "api.telegram.org"
 | where InitiatingProcessFileName !in~ ("Telegram.exe", "TelegramDesktop.exe")
 | extend Indicator = "Telegram C2 Communication"
-| project TimeGenerated, DeviceName, AccountName, Indicator;
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 VBScriptExec
 | union PSEncodedCmd
 | union RegistryPersistence
 | union BrowserCredAccess
 | union TelegramC2
-| summarize IndicatorCount=dcount(Indicator), Indicators=make_set(Indicator),
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    IndicatorCount=dcount(Indicator), Indicators=make_set(Indicator),
     FirstSeen=min(TimeGenerated), LastSeen=max(TimeGenerated)
-    by DeviceName, AccountName
+    by DeviceName, InitiatingProcessAccountName
 | where IndicatorCount >= 3
 | extend
     Severity = "Critical",
     ThreatType = "APT42 TAMECAT Kill Chain - Multi-Indicator Correlation",
     MitreAttack = "T1204.002, T1059.001, T1547.001, T1037.001, T1555.003, T1102",
     TestID = "92b0b4f6-a09b-4c7b-b593-31ce461f804c"
-| project DeviceName, AccountName, IndicatorCount, Indicators, FirstSeen, LastSeen,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, IndicatorCount,
+    Indicators, FirstSeen, LastSeen, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName

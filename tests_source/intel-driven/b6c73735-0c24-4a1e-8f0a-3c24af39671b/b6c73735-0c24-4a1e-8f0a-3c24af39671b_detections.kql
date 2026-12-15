@@ -15,6 +15,7 @@
 // Confidence: High
 // False Positives: Legitimate F0RT1KA test executions
 // Threshold: Any activity warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -44,16 +45,17 @@ DeviceFileEvents
     ThreatType = "MDE Authentication Bypass",
     MitreAttack = "T1562.001",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
-| project TimeGenerated, DeviceName, FileName, FolderPath, ActionType,
-    SuspiciousFile, Severity, ThreatType, MitreAttack, TestID,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName
-| summarize
+| project TimeGenerated, DeviceName, FileName, FolderPath, ActionType, SuspiciousFile, Severity,
+    ThreatType, MitreAttack, TestID, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessAccountName, Timestamp, DeviceId, ReportId, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     EventCount = count(),
     FileTypes = make_set(SuspiciousFile),
     FirstSeen = min(TimeGenerated),
     LastSeen = max(TimeGenerated),
     UniqueFiles = dcount(FileName)
-    by DeviceName, AccountName, Severity
+    by DeviceName, InitiatingProcessAccountName, Severity
 
 // ============================================================
 // QUERY 2: MDE Registry Key Access Detection
@@ -61,6 +63,7 @@ DeviceFileEvents
 // Confidence: High
 // False Positives: MDE service operations, legitimate admin tools
 // Threshold: Non-MDE process accessing these keys
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceRegistryEvents
@@ -85,15 +88,16 @@ DeviceRegistryEvents
     ThreatType = "MDE Identifier Extraction",
     MitreAttack = "T1562.001",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
-| project TimeGenerated, DeviceName, AccountName, RegistryKey, RegistryValueName,
-    AccessedData, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, TestID
-| summarize
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, RegistryKey, RegistryValueName,
+    AccessedData, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType,
+    MitreAttack, TestID, Timestamp, DeviceId, ReportId, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     AccessCount = count(),
     DataAccessed = make_set(AccessedData),
     FirstAccess = min(TimeGenerated),
     LastAccess = max(TimeGenerated)
-    by DeviceName, AccountName, InitiatingProcessFileName
+    by DeviceName, InitiatingProcessAccountName, InitiatingProcessFileName
 
 // ============================================================
 // QUERY 3: Certificate Pinning Bypass Detection
@@ -101,6 +105,7 @@ DeviceRegistryEvents
 // Confidence: Critical
 // False Positives: Legitimate security tools, debuggers (rare)
 // Threshold: Any occurrence is highly suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -127,9 +132,10 @@ DeviceProcessEvents
     ThreatType = "Certificate Pinning Bypass",
     MitreAttack = "T1014",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
-| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
-    BypassMethod, InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID
-| summarize
+| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine, BypassMethod,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     AttemptCount = count(),
     Methods = make_set(BypassMethod),
     FirstAttempt = min(TimeGenerated),
@@ -142,6 +148,7 @@ DeviceProcessEvents
 // Confidence: High
 // False Positives: Debuggers, some admin tools
 // Threshold: Combined with other MDE-related activity
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceEvents
@@ -158,8 +165,9 @@ DeviceEvents
     MitreAttack = "T1134",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
 | project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-    InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack, TestID
-| summarize
+    InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack, TestID, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     PrivilegeCount = count(),
     UniqueProcesses = make_set(InitiatingProcessFileName),
     FirstOccurrence = min(TimeGenerated),
@@ -172,6 +180,7 @@ DeviceEvents
 // Confidence: Critical
 // False Positives: Legitimate MDE communications (should have auth)
 // Threshold: Any unauthenticated access attempt
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceNetworkEvents
@@ -192,16 +201,17 @@ DeviceNetworkEvents
     ThreatType = "MDE Authentication Bypass Network Access",
     MitreAttack = "T1071.001",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
-| project TimeGenerated, DeviceName, AccountName, RemoteUrl, RemoteIP, RemotePort,
-    EndpointAccessed, APIPath, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, TestID
-| summarize
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, RemoteUrl, RemoteIP, RemotePort,
+    EndpointAccessed, APIPath, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity,
+    ThreatType, MitreAttack, TestID, Timestamp, DeviceId, ReportId, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     RequestCount = count(),
     UniqueEndpoints = make_set(EndpointAccessed),
     UniquePaths = make_set(APIPath),
     FirstRequest = min(TimeGenerated),
     LastRequest = max(TimeGenerated)
-    by DeviceName, AccountName, InitiatingProcessFileName
+    by DeviceName, InitiatingProcessAccountName, InitiatingProcessFileName
 
 // ============================================================
 // QUERY 6: Fake MDE Service Process Detection
@@ -209,6 +219,7 @@ DeviceNetworkEvents
 // Confidence: Critical
 // False Positives: Very rare - legitimate MDE only runs from specific paths
 // Threshold: Any match is highly suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -234,8 +245,10 @@ DeviceProcessEvents
     MitreAttack = "T1562.001",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
 | project TimeGenerated, DeviceName, AccountName, FileName, FolderPath, ProcessCommandLine,
-    FakeServiceType, SHA256, Severity, ThreatType, MitreAttack, TestID
-| summarize
+    FakeServiceType, SHA256, Severity, ThreatType, MitreAttack, TestID, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1),
     FakeProcessCount = count(),
     UniquePaths = make_set(FolderPath),
     UniqueHashes = make_set(SHA256),
@@ -249,6 +262,7 @@ DeviceProcessEvents
 // Confidence: High
 // False Positives: Legitimate admin scripts (review command line)
 // Threshold: Combined with F0 directory or MDE endpoint access
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -282,10 +296,10 @@ DeviceProcessEvents
     ThreatType = "PowerShell MDE Targeting",
     MitreAttack = "T1059.001",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    TargetedComponent, IsFromF0, InitiatingProcessFileName,
-    Severity, ThreatType, MitreAttack, TestID
-| summarize
+| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, TargetedComponent, IsFromF0,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     ExecutionCount = count(),
     TargetedComponents = make_set(TargetedComponent),
     F0Involved = max(toint(IsFromF0)),
@@ -299,6 +313,7 @@ DeviceProcessEvents
 // Confidence: Critical
 // False Positives: Network issues, delayed isolation
 // Threshold: Network activity 5+ minutes after isolation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let IsolationCommands = DeviceEvents
@@ -308,7 +323,7 @@ let IsolationCommands = DeviceEvents
 let NetworkActivity = DeviceNetworkEvents
 | where TimeGenerated > ago(24h)
 | where RemoteIP !in ("127.0.0.1", "::1")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     ConnectionCount = count(),
     UniqueRemoteIPs = dcount(RemoteIP),
     DataTransferred = sum(BytesSent + BytesReceived),
@@ -325,9 +340,9 @@ IsolationCommands
     ThreatType = "Isolation Status Spoofing",
     MitreAttack = "T1562.001",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
-| project TimeGenerated, DeviceName, IsolationTime, MinutesSinceIsolation,
-    ConnectionCount, UniqueRemoteIPs, DataTransferred,
-    Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, IsolationTime, MinutesSinceIsolation,
+    ConnectionCount, UniqueRemoteIPs, DataTransferred, Severity, ThreatType, MitreAttack, TestID,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | order by MinutesSinceIsolation desc
 
 // ============================================================
@@ -336,6 +351,7 @@ IsolationCommands
 // Confidence: Critical
 // False Positives: Legitimate Live Response sessions (rare patterns)
 // Threshold: Any unauthorized token generation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -356,10 +372,10 @@ DeviceProcessEvents
     ThreatType = "CloudLR Token Abuse",
     MitreAttack = "T1134",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
-| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
-    TokenActivity, TokenPattern, InitiatingProcessFileName,
-    Severity, ThreatType, MitreAttack, TestID
-| summarize
+| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine, TokenActivity,
+    TokenPattern, InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID, Timestamp,
+    DeviceId, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     TokenAttempts = count(),
     Activities = make_set(TokenActivity),
     FirstAttempt = min(TimeGenerated),
@@ -372,6 +388,7 @@ DeviceProcessEvents
 // Confidence: High
 // False Positives: Legitimate MDE operations, admin backup
 // Threshold: Large file reads or multiple config accesses
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -401,10 +418,10 @@ DeviceFileEvents
     ThreatType = "MDE Configuration Access",
     MitreAttack = "T1140",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    FileSizeBytes, ConfigType, InitiatingProcessFileName,
-    Severity, ThreatType, MitreAttack, TestID
-| summarize
+| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath, FileSizeBytes, ConfigType,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, TestID, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FileCount = count(),
     TotalSize = sum(FileSizeBytes),
     ConfigTypes = make_set(ConfigType),
@@ -418,6 +435,7 @@ DeviceFileEvents
 // Confidence: High
 // False Positives: Legitimate monitoring tools (check path)
 // Threshold: Any watchdog from F0 directory
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -434,8 +452,9 @@ DeviceProcessEvents
     ThreatType = "Attack Persistence Mechanism",
     MitreAttack = "T1014",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath, ProcessCommandLine,
-    WatchdogType, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, WatchdogType, Severity, ThreatType, MitreAttack, TestID,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // QUERY 12: Multi-Indicator High-Confidence Detection (Correlation)
@@ -443,38 +462,39 @@ DeviceProcessEvents
 // Confidence: Critical (95%+)
 // False Positives: Very rare - requires multiple indicators
 // Threshold: 3+ indicators within 1 hour
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let F0Activity = DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where FolderPath has "\\F0\\"
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 let MDERegistryAccess = DeviceRegistryEvents
 | where TimeGenerated > ago(1h)
 | where RegistryKey has "Windows Advanced Threat Protection"
 | where InitiatingProcessFileName !in~ ("MsSense.exe", "SenseIR.exe", "MsMpEng.exe")
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 let FakeMDEProcess = DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName in~ ("MsSense.exe", "SenseIR.exe", "fake_mssense.exe")
 | where FolderPath !has_any ("Program Files", "Windows\\System32")
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 let MDENetworkAccess = DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
 | where RemoteUrl has_any ("winatp-gw", "/edr/commands/")
 | where InitiatingProcessFileName !in~ ("MsSense.exe", "SenseIR.exe")
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 let PowerShellMDE = DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName =~ "powershell.exe"
 | where ProcessCommandLine has_any ("mde_interceptor", "isolation_spoof", "cloudlr")
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 // Correlate all indicators
 F0Activity
-| join kind=inner (MDERegistryAccess) on DeviceName, AccountName
-| join kind=leftouter (FakeMDEProcess) on DeviceName, AccountName
-| join kind=leftouter (MDENetworkAccess) on DeviceName, AccountName
-| join kind=leftouter (PowerShellMDE) on DeviceName, AccountName
+| join kind=inner (MDERegistryAccess) on DeviceName, InitiatingProcessAccountName
+| join kind=leftouter (FakeMDEProcess) on DeviceName, InitiatingProcessAccountName
+| join kind=leftouter (MDENetworkAccess) on DeviceName, InitiatingProcessAccountName
+| join kind=leftouter (PowerShellMDE) on DeviceName, InitiatingProcessAccountName
 | extend
     IndicatorCount = 2 + iff(isnotempty(DeviceName2), 1, 0) + iff(isnotempty(DeviceName3), 1, 0) + iff(isnotempty(DeviceName4), 1, 0),
     ThreatScore = 95,
@@ -484,12 +504,12 @@ F0Activity
     MitreAttack = "T1562.001, T1014, T1090.003",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
 | where IndicatorCount >= 2
-| project
-    TimeGenerated = now(),
-    DeviceName, AccountName,
-    IndicatorCount, ThreatScore, Severity,
-    Detection, ThreatType, MitreAttack, TestID,
-    Recommendation = "IMMEDIATE INVESTIGATION REQUIRED - Multiple indicators of MDE authentication bypass attack detected"
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = now(),
+    InitiatingProcessAccountName, IndicatorCount, ThreatScore, Severity, Detection, ThreatType,
+    MitreAttack, TestID,
+    Recommendation = "IMMEDIATE INVESTIGATION REQUIRED - Multiple indicators of MDE authentication bypass attack detected",
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 | order by ThreatScore desc
 
 // ============================================================
@@ -498,6 +518,7 @@ F0Activity
 // Confidence: Medium (could be legitimate test)
 // False Positives: Authorized security testing
 // Threshold: Presence of test logs warrants review
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -521,15 +542,16 @@ DeviceFileEvents
     ThreatType = "Security Test Execution",
     MitreAttack = "N/A",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath, FileSizeBytes,
-    ArtifactType, Severity, ThreatType, TestID
-| summarize
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, FileName, FolderPath,
+    FileSizeBytes, ArtifactType, Severity, ThreatType, TestID, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     ArtifactCount = count(),
     ArtifactTypes = make_set(ArtifactType),
     TotalSize = sum(FileSizeBytes),
     FirstSeen = min(TimeGenerated),
     LastSeen = max(TimeGenerated)
-    by DeviceName, AccountName
+    by DeviceName, InitiatingProcessAccountName
 
 // ============================================================
 // END OF DETECTION QUERIES
