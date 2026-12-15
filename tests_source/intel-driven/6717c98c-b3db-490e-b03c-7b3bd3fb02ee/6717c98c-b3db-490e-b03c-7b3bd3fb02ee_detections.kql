@@ -225,7 +225,7 @@ by DeviceName, DeviceId, InitiatingProcessFileName, InitiatingProcessCommandLine
     ThreatType = "Ransomware-BehaviorPattern",
     MitreAttack = "T1486,T1005,T1083",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project DeviceId, ReportId, DeviceName, Timestamp=StartTime, InitiatingProcessAccountName,
+| project DeviceId, ReportId, DeviceName, Timestamp, FirstSeen = StartTime, InitiatingProcessAccountName,
     InitiatingProcessFileName, InitiatingProcessFolderPath, CreatedFiles, DeletedFiles,
     SafePayFiles, RansomNotes, UniqueDirectories, TotalOperations, DurationSeconds, Severity,
     ThreatType, MitreAttack, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
@@ -261,8 +261,8 @@ by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine
     ThreatType = "Ransomware-DataStaging",
     MitreAttack = "T1560.001",
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee"
-| project DeviceId, ReportId, DeviceName, Timestamp=FirstArchive, InitiatingProcessFileName,
-    ArchiveCount, ArchiveNames, TotalSize, Severity, ThreatType, MitreAttack,
+| project DeviceId, ReportId, DeviceName, Timestamp, InitiatingProcessFileName,
+    ArchiveCount, ArchiveNames, TotalSize, FirstArchive, Severity, ThreatType, MitreAttack,
     InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
@@ -344,7 +344,8 @@ let MassFileCreation =
     | summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
         CreatedFiles = count() by DeviceName, DeviceId, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 30m)
     | where CreatedFiles > 100
-    | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "MassCreation", Count = CreatedFiles;
+    | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "MassCreation", Count = CreatedFiles,
+        Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 let MassFileDeletion =
     DeviceFileEvents
@@ -354,7 +355,8 @@ let MassFileDeletion =
     | summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
         DeletedFiles = count() by DeviceName, DeviceId, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 30m)
     | where DeletedFiles > 30
-    | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "MassDeletion", Count = DeletedFiles;
+    | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "MassDeletion", Count = DeletedFiles,
+        Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 let SafePayEncryption =
     DeviceFileEvents
@@ -364,7 +366,8 @@ let SafePayEncryption =
     | summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
         SafePayFiles = count() by DeviceName, DeviceId, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 30m)
     | where SafePayFiles > 0
-    | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "SafePayEncryption", Count = SafePayFiles;
+    | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "SafePayEncryption", Count = SafePayFiles,
+        Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 let ArchiveCreation =
     DeviceFileEvents
@@ -374,7 +377,8 @@ let ArchiveCreation =
     | summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
         Archives = count() by DeviceName, DeviceId, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 30m)
     | where Archives >= 3
-    | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "SuspiciousArchives", Count = Archives;
+    | project DeviceName, DeviceId, InitiatingProcessFileName, Indicator = "SuspiciousArchives", Count = Archives,
+        Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 let RansomNoteCreation =
     DeviceFileEvents
@@ -478,6 +482,6 @@ by DeviceName, DeviceId, InitiatingProcessFileName, EventCategory, TimeWindow = 
 | extend
     TestID = "6717c98c-b3db-490e-b03c-7b3bd3fb02ee",
     QueryType = "HuntingTimeline"
-| project DeviceId, ReportId, DeviceName, Timestamp=FirstSeen, InitiatingProcessFileName,
-    EventCategory, EventCount, LastSeen, SampleFiles, InitiatingProcessFolderPath,
+| project DeviceId, ReportId, DeviceName, Timestamp, InitiatingProcessFileName,
+    EventCategory, EventCount, FirstSeen, LastSeen, SampleFiles, InitiatingProcessFolderPath,
     InitiatingProcessParentFileName, FileName, FolderPath, SHA1

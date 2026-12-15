@@ -237,7 +237,8 @@ let RcloneProcesses = DeviceProcessEvents
   or (ProcessCommandLine has "sync" and ProcessCommandLine has_any ("mega:", "s3:", "sftp:"))
   or (ProcessCommandLine has "copy" and ProcessCommandLine has_any ("mega:", "s3:", "sftp:"))
 | project TimeGenerated, DeviceName, FileName, ProcessCommandLine,
-    InitiatingProcessAccountName, InitiatingProcessFileName, FolderPath;
+    InitiatingProcessAccountName, InitiatingProcessFileName, FolderPath, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let RcloneConfigCreation = DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where FileName == "rclone.conf"

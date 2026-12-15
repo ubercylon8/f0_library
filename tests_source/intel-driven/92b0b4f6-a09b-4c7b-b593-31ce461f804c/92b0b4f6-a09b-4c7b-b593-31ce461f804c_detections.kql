@@ -180,7 +180,8 @@ let RunKeyChanges = DeviceRegistryEvents
 | where ActionType == "RegistryValueSet"
 | where RegistryValueData has_any ("cscript", "wscript", ".vbs", ".vbe", ".js", "powershell")
 | project TimeGenerated, DeviceName, InitiatingProcessAccountName, RegistryKey, RegistryValueName, RegistryValueData,
-    InitiatingProcessFileName;
+    InitiatingProcessFileName, Timestamp, DeviceId, ReportId, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 let LogonScriptChanges = DeviceRegistryEvents
 | where TimeGenerated > ago(1h)
 | where RegistryValueName =~ "UserInitMprLogonScript"
@@ -419,26 +420,34 @@ let VBScriptExec = DeviceProcessEvents
 | where FileName in~ ("cscript.exe", "wscript.exe")
 | where ProcessCommandLine has_any (".vbs", ".vbe")
 | extend Indicator = "VBScript Execution"
-| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator;
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 let PSEncodedCmd = DeviceProcessEvents
 | where TimeGenerated > ago(4h)
 | where FileName =~ "powershell.exe"
 | where ProcessCommandLine has_any ("-EncodedCommand", "-enc ", "-ec ")
 | extend Indicator = "Encoded PowerShell"
-| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator;
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 let RegistryPersistence = DeviceRegistryEvents
 | where TimeGenerated > ago(4h)
 | where RegistryValueName =~ "UserInitMprLogonScript"
    or (RegistryKey has @"CurrentVersion\Run" and RegistryValueData has_any ("cscript", "wscript", ".vbs"))
 | extend Indicator = "Persistence Mechanism"
-| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator;
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 let BrowserCredAccess = DeviceFileEvents
 | where TimeGenerated > ago(4h)
 | where FolderPath has "Login Data" or FolderPath has "Cookies"
 | where FolderPath has_any ("Chrome", "Edge")
 | where InitiatingProcessFileName !in~ ("chrome.exe", "msedge.exe")
 | extend Indicator = "Browser Credential Access"
-| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator;
+| project TimeGenerated, DeviceName, InitiatingProcessAccountName, Indicator, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 let TelegramC2 = DeviceNetworkEvents
 | where TimeGenerated > ago(4h)
 | where RemoteUrl has "api.telegram.org"

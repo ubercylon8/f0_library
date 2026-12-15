@@ -365,6 +365,8 @@ Validates that README.md and info.md files use the correct score format patterns
 
 Checks that every KQL detection query on an endpoint table (`Device*Events`) returns `DeviceId` and `ReportId` in its final `project` or `summarize`. A Microsoft Defender XDR custom detection built from a query without them raises alerts that carry the device alone, with no process or file evidence. Exits 1 when a query is flagged.
 
+A query starts at a `// ====` or `// --------` header, or at a table, `let` or `union` line after a comment inside a section. Every input of a union (each leg, the input before `| union`, each `let` it reads) must return the columns too, because rows from an input without them have no evidence; a join's right-hand subquery need not. A query that returns whole rows (no `project` or `summarize`) passes. Queries that also read a Sentinel table (`SecurityEvent`, `Syslog`, `WindowsEvent`) are skipped: their rows have no `ReportId`. The check reads the text, not the query's result, so it can miss a column that a later step drops; test a new query in Advanced hunting before making a rule of it.
+
 ```bash
 ./utils/validate-kql-columns.sh                # All tests
 ./utils/validate-kql-columns.sh <test-uuid>    # Specific test

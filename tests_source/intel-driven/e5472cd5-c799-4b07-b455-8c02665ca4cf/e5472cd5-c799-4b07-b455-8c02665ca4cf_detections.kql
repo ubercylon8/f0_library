@@ -240,19 +240,31 @@ let roslyn_load_sig =
     | where TimeGenerated > ago(window)
     | where FileName =~ "Microsoft.CodeAnalysis.CSharp.dll"
     | where InitiatingProcessFileName !in~ ("devenv.exe", "Code.exe", "MSBuild.exe", "dotnet.exe")
-    | distinct DeviceName, RoslynSig=InitiatingProcessFileName;
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, RoslynSig=InitiatingProcessFileName
+    | extend RoslynDeviceName = DeviceName
+    | project-rename RoslynTimestamp = Timestamp, RoslynReportId = ReportId, RoslynDeviceId = DeviceId,
+        RoslynInitFile = InitiatingProcessFileName, RoslynInitFolder = InitiatingProcessFolderPath,
+        RoslynInitParent = InitiatingProcessParentFileName;
 let reflective_load_sig =
     DeviceEvents
     | where TimeGenerated > ago(window)
     | where ActionType in ("AmsiScanEvent", "ScriptBlockLogging")
     | where AdditionalFields has_any ("Assembly.Load", "::Load(byte[])")
-    | distinct DeviceName, ReflectiveSig=InitiatingProcessFileName;
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, ReflectiveSig=InitiatingProcessFileName
+    | extend ReflectiveDeviceName = DeviceName
+    | project-rename ReflectiveTimestamp = Timestamp, ReflectiveReportId = ReportId, ReflectiveDeviceId = DeviceId,
+        ReflectiveInitFile = InitiatingProcessFileName, ReflectiveInitFolder = InitiatingProcessFolderPath,
+        ReflectiveInitParent = InitiatingProcessParentFileName;
 let pe_drop_exec_sig =
     DeviceProcessEvents
     | where TimeGenerated > ago(window)
     | where FolderPath matches regex @"(?i)C:\\Windows\\Temp"
     | where FileName endswith ".exe"
-    | distinct DeviceName, DropExecSig=FileName;
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, DropExecSig=FileName
+    | extend PeDropDeviceName = DeviceName
+    | project-rename PeDropTimestamp = Timestamp, PeDropReportId = ReportId, PeDropDeviceId = DeviceId,
+        PeDropInitFile = InitiatingProcessFileName, PeDropInitFolder = InitiatingProcessFolderPath,
+        PeDropInitParent = InitiatingProcessParentFileName;
 github_fetch_sig
 | join kind=fullouter roslyn_load_sig on DeviceName
 | join kind=fullouter reflective_load_sig on DeviceName
@@ -262,5 +274,14 @@ github_fetch_sig
                      + iff(isnotempty(ReflectiveSig), 1, 0)
                      + iff(isnotempty(DropExecSig), 1, 0)
 | where SignalCount >= 2
-| project Timestamp, DeviceId, ReportId, DeviceName, SignalCount, GithubSig, RoslynSig, ReflectiveSig, DropExecSig,
-    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
+| project EvTimestamp = coalesce(Timestamp, RoslynTimestamp, ReflectiveTimestamp, PeDropTimestamp),
+    EvDeviceId = coalesce(DeviceId, RoslynDeviceId, ReflectiveDeviceId, PeDropDeviceId),
+    EvReportId = coalesce(ReportId, RoslynReportId, ReflectiveReportId, PeDropReportId),
+    EvDeviceName = coalesce(DeviceName, RoslynDeviceName, ReflectiveDeviceName, PeDropDeviceName),
+    SignalCount, GithubSig, RoslynSig, ReflectiveSig, DropExecSig,
+    EvInitFile = coalesce(InitiatingProcessFileName, RoslynInitFile, ReflectiveInitFile, PeDropInitFile),
+    EvInitFolder = coalesce(InitiatingProcessFolderPath, RoslynInitFolder, ReflectiveInitFolder, PeDropInitFolder),
+    EvInitParent = coalesce(InitiatingProcessParentFileName, RoslynInitParent, ReflectiveInitParent, PeDropInitParent)
+| project-rename Timestamp = EvTimestamp, DeviceId = EvDeviceId, ReportId = EvReportId,
+    DeviceName = EvDeviceName, InitiatingProcessFileName = EvInitFile,
+    InitiatingProcessFolderPath = EvInitFolder, InitiatingProcessParentFileName = EvInitParent

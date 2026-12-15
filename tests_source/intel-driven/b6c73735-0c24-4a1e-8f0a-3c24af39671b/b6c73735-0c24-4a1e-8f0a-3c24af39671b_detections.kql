@@ -245,7 +245,7 @@ DeviceProcessEvents
     MitreAttack = "T1562.001",
     TestID = "b6c73735-0c24-4a1e-8f0a-3c24af39671b"
 | project TimeGenerated, DeviceName, AccountName, FileName, FolderPath, ProcessCommandLine,
-    FakeServiceType, SHA256, Severity, ThreatType, MitreAttack, TestID, Timestamp, DeviceId,
+    FakeServiceType, SHA256, SHA1, Severity, ThreatType, MitreAttack, TestID, Timestamp, DeviceId,
     ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
     InitiatingProcessParentFileName
 | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1),
@@ -468,7 +468,7 @@ DeviceProcessEvents
 let F0Activity = DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where FolderPath has "\\F0\\"
-| distinct DeviceName, InitiatingProcessAccountName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1) by DeviceName, InitiatingProcessAccountName;
 let MDERegistryAccess = DeviceRegistryEvents
 | where TimeGenerated > ago(1h)
 | where RegistryKey has "Windows Advanced Threat Protection"

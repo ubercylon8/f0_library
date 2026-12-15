@@ -357,7 +357,7 @@ let WebshellActivity = DeviceFileEvents
 | where TimeGenerated > ago(4h)
 | where ActionType == "FileCreated"
 | where FileName endswith ".aspx" or FileName endswith ".ashx"
-| distinct DeviceName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName;
 let ServiceCreation = DeviceProcessEvents
 | where TimeGenerated > ago(4h)
 | where FileName =~ "sc.exe" and ProcessCommandLine has "create"
@@ -372,7 +372,7 @@ let EDRTampering = DeviceProcessEvents
     "CylanceSvc", "CbDefense", "ekrn", "SepMasterService",
     "CortexXDR", "elastic-endpoint"
   )
-| distinct DeviceName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName;
 let MassFileOps = DeviceFileEvents
 | where TimeGenerated > ago(4h)
 | where ActionType in ("FileModified", "FileDeleted")
@@ -387,12 +387,11 @@ let EventLogClearing = DeviceProcessEvents
 // Pattern 1: Webshell + Service + EDR tampering (initial access -> persistence -> evasion)
 WebshellActivity
 | join kind=inner (ServiceCreation) on DeviceName
-| join kind=inner (EDRTampering) on DeviceName
+| join kind=inner (EDRTampering | project DeviceName) on DeviceName
 | extend ThreatScore = 99
 | extend Detection = "Agrius Kill Chain: Webshell + Service Persistence + EDR Tampering"
 | project Timestamp, DeviceId, ReportId, DeviceName, ThreatScore, Detection,
-    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
-    FileName, FolderPath, SHA1
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | union (
     // Pattern 2: Webshell + Wiper + Log clearing (full destructive chain)
     WebshellActivity

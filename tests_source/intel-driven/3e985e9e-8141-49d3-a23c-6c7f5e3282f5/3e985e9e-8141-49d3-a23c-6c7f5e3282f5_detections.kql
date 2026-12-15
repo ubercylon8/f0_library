@@ -337,7 +337,7 @@ DeviceFileEvents
 let OsascriptPhishing = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where FileName =~ "osascript" and ProcessCommandLine has "hidden answer"
-| distinct DeviceName, InitiatingProcessAccountName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, InitiatingProcessAccountName;
 let KeychainAccess = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where FileName =~ "security" and ProcessCommandLine has_any ("list-keychains", "find-generic-password", "dump-keychain")

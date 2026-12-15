@@ -330,7 +330,8 @@ let SuspiciousCommands = DeviceProcessEvents
     Duration=datetime_diff('minute', LastSeen, FirstSeen), Severity, ThreatType, MitreAttack,
     TestID, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
     FileName, FolderPath, SHA1
-| order by ThreatScore desc
+| order by ThreatScore desc;
+SuspiciousCommands
 
 
 // ============================================================

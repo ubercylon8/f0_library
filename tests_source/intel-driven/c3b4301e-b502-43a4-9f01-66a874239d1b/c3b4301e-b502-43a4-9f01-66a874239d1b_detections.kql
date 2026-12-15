@@ -168,7 +168,7 @@ DeviceProcessEvents
 | where ProcessCommandLine has_any ("-o ", "--output")
 | where ProcessCommandLine has_any (".msi", ".exe", ".pdf", ".zip", ".rar", ".ps1", ".bat")
 | where ProcessCommandLine has_any ("http://", "https://", "ftp://")
-| extend FetchURL = extract(@"(https?://[^\s\"']+)", 1, ProcessCommandLine)
+| extend FetchURL = extract("(https?://[^\\s\"']+)", 1, ProcessCommandLine)
 | extend DestFile = extract(@"(?:-o|--output)\s+\"?([^\s\"]+)", 1, ProcessCommandLine)
 | extend UserWritableDest = iff(DestFile has_any (@"\Users\", @"\Temp\", @"AppData\"), true, false)
 | extend
@@ -407,14 +407,14 @@ let curlBeacon = DeviceProcessEvents
 | where FileName =~ "curl.exe"
 | where (ProcessCommandLine has_any ("-A ", "--user-agent") and ProcessCommandLine has_any ("Mozilla/", "Edg/", "Chrome/"))
     or (ProcessCommandLine contains "id=" and ProcessCommandLine has_any ("/agent/", "/poll", "/gate", "/update"))
-| extend BeaconURL = extract(@"(https?://[^\s\"']+)", 1, ProcessCommandLine)
-| extend UA = extract(@"(?:-A|--user-agent)\s+\"?([^\"$]+)", 1, ProcessCommandLine)
+| extend BeaconURL = extract("(https?://[^\\s\"']+)", 1, ProcessCommandLine)
+| extend UA = extract("(?:-A|--user-agent)\\s+\"?([^\"$]+)", 1, ProcessCommandLine)
 | project DeviceId, DeviceName, TimeGenerated, AccountName, BeaconURL, UA, ProcessCommandLine,
     Timestamp, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
-    InitiatingProcessParentFileName;
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1;
 curlBeacon
 | summarize arg_max(Timestamp, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
-    BeaconCount = count(), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by DeviceId, DeviceName, AccountName, tostring(strcat_array(parse_url(tostring(BeaconURL)).Query, ""), ""))
+    BeaconCount = count(), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by DeviceId, DeviceName, AccountName, tostring(strcat_array(parse_url(tostring(BeaconURL)).Query, ""))
 | extend
     Severity = "High",
     ThreatType = "CommandAndControl-HTTP-Beacon",

@@ -388,16 +388,19 @@ let ReconSignals = DeviceProcessEvents
     or (FileName =~ "sc.exe" and ProcessCommandLine has "query"
         and ProcessCommandLine has_any ("WinDefend","Sense","CSFalconService","SepMasterService","SophosMMS"))
     or (FileName in~ ("net.exe", "net1.exe") and ProcessCommandLine has "domain")
-| project TimeGenerated, DeviceName, Signal = "Discovery: security-product/account enumeration (T1518.001/T1087)";
+| project TimeGenerated, DeviceName, Signal = "Discovery: security-product/account enumeration (T1518.001/T1087)", Timestamp, DeviceId, ReportId,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let RatSignals = DeviceFileEvents
 | where FileName in~ ("client.config.yaml", "client.writeback")
-| project TimeGenerated, DeviceName, Signal = "Unsanctioned remote-access tool deployment artifacts (T1219)";
+| project TimeGenerated, DeviceName, Signal = "Unsanctioned remote-access tool deployment artifacts (T1219)", Timestamp, DeviceId, ReportId,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let LateralSignals = DeviceProcessEvents
 | where (FileName =~ "wmic.exe" and ProcessCommandLine has_all ("/node:", "process", "call", "create"))
     or (FileName in~ ("net.exe", "net1.exe") and ProcessCommandLine has "use"
         and ProcessCommandLine contains "ADMIN$")
     or FileName in~ ("nxc.exe", "netexec.exe")
-| project TimeGenerated, DeviceName, Signal = "LOLBin lateral movement (T1047/T1021.002)";
+| project TimeGenerated, DeviceName, Signal = "LOLBin lateral movement (T1047/T1021.002)", Timestamp, DeviceId, ReportId,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let PersistSignals = DeviceProcessEvents
 | where (FileName =~ "schtasks.exe" and ProcessCommandLine contains "/create"
         and ProcessCommandLine contains "/ru" and ProcessCommandLine contains "SYSTEM")

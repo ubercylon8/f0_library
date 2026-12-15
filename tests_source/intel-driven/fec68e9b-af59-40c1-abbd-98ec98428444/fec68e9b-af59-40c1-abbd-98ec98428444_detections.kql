@@ -334,20 +334,23 @@ let ProcessEnum =
     | where Timestamp > ago(1h)
     | where ProcessCommandLine has_any ("MsSense.exe", "SenseIR.exe")
     | where InitiatingProcessFileName !in~ ("MsSense.exe", "SenseIR.exe", "services.exe")
-    | project TimeGenerated, DeviceName, Indicator = "ProcessEnumeration", InitiatingProcessFileName;
+    | project TimeGenerated, DeviceName, Indicator = "ProcessEnumeration", InitiatingProcessFileName, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let FileDrops =
     DeviceFileEvents
     | where Timestamp > ago(1h)
     | where FolderPath has_any ("\\Temp\\", "\\AppData\\Local\\Temp\\", "\\Users\\Public\\", "\\ProgramData\\")
     | where FileName endswith ".exe" or FileName endswith ".ps1"
     | where FileName has_any ("inject", "watchdog", "patch", "hook", "sense", "mde")
-    | project TimeGenerated, DeviceName, Indicator = "SuspiciousFileDrop", InitiatingProcessFileName;
+    | project TimeGenerated, DeviceName, Indicator = "SuspiciousFileDrop", InitiatingProcessFileName, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let NetworkAccess =
     DeviceNetworkEvents
     | where Timestamp > ago(1h)
     | where RemoteUrl has "winatp-gw"
     | where InitiatingProcessFileName !in~ ("MsSense.exe", "SenseIR.exe")
-    | project TimeGenerated, DeviceName, Indicator = "NetworkAccess", InitiatingProcessFileName;
+    | project TimeGenerated, DeviceName, Indicator = "NetworkAccess", InitiatingProcessFileName, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let RegistryAccess =
     DeviceRegistryEvents
     | where Timestamp > ago(1h)
