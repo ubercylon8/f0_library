@@ -15,6 +15,7 @@
 // Purpose: Detects download or extraction of Tailscale MSI installer
 // False Positives: Legitimate IT software deployments
 // Threshold: Any occurrence warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 // Query 1.1: Tailscale MSI File Creation
@@ -27,17 +28,9 @@ DeviceFileEvents
     MitreAttack = "T1105",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "Tailscale MSI Creation"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    FolderPath,
-    FileSize,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, FileSize,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // Query 1.2: File Creation in C:\F0 Directory (F0RT1KA Test Artifacts)
 DeviceFileEvents
@@ -50,17 +43,9 @@ DeviceFileEvents
     MitreAttack = "T1105",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "F0RT1KA Test File Drop"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    FolderPath,
-    FileSize,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, FileSize,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // Query 1.3: Download from Tailscale Infrastructure
 DeviceNetworkEvents
@@ -73,17 +58,9 @@ DeviceNetworkEvents
     MitreAttack = "T1105",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "Tailscale Download Activity"
-| project
-    TimeGenerated,
-    DeviceName,
-    RemoteUrl,
-    RemoteIP,
-    RemotePort,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteUrl, RemoteIP, RemotePort,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================
 // STAGE 2: T1543.003 - Windows Service Installation
@@ -93,6 +70,7 @@ DeviceNetworkEvents
 // Purpose: Detects manual installation of OpenSSH Server
 // False Positives: IT administrators deploying SSH for management
 // Threshold: Requires context - legitimate in managed environments
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 // Query 2.1: OpenSSH Installation via PowerShell
@@ -104,16 +82,9 @@ DeviceProcessEvents
     MitreAttack = "T1543.003",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "OpenSSH Capability Installation"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, AccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // Query 2.2: OpenSSH ZIP Extraction to Program Files
 DeviceProcessEvents
@@ -124,15 +95,9 @@ DeviceProcessEvents
     MitreAttack = "T1543.003",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "OpenSSH Manual Installation"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    AccountName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // Query 2.3: install-sshd.ps1 Execution
 DeviceProcessEvents
@@ -143,15 +108,9 @@ DeviceProcessEvents
     MitreAttack = "T1543.003",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "OpenSSH Service Installation Script"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    AccountName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // Query 2.4: SSH Firewall Rule Creation
 DeviceProcessEvents
@@ -162,15 +121,9 @@ DeviceProcessEvents
     MitreAttack = "T1543.003",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "SSH Firewall Rule Creation"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    AccountName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // Query 2.5: Service Registry Modification for sshd
 DeviceRegistryEvents
@@ -182,16 +135,9 @@ DeviceRegistryEvents
     MitreAttack = "T1543.003",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "SSH Service Registry Modification"
-| project
-    TimeGenerated,
-    DeviceName,
-    RegistryKey,
-    RegistryValueName,
-    RegistryValueData,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
+    RegistryValueData, InitiatingProcessFileName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================
 // STAGE 3: T1219 - Remote Access Software
@@ -201,6 +147,7 @@ DeviceRegistryEvents
 // Purpose: Detects Tailscale MSI installation and tailnet connection
 // False Positives: Legitimate Tailscale deployments by IT
 // Threshold: Unexpected installations warrant investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 // Query 3.1: Tailscale MSI Silent Installation
@@ -213,16 +160,9 @@ DeviceProcessEvents
     MitreAttack = "T1219",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "Tailscale Silent MSI Installation"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, AccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // Query 3.2: Tailscale Connection with Auth Key
 DeviceProcessEvents
@@ -234,15 +174,9 @@ DeviceProcessEvents
     MitreAttack = "T1219",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "Tailscale Tailnet Connection"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    AccountName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // Query 3.3: Tailscale Service Installation
 DeviceRegistryEvents
@@ -254,16 +188,9 @@ DeviceRegistryEvents
     MitreAttack = "T1219",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "Tailscale Service Registry"
-| project
-    TimeGenerated,
-    DeviceName,
-    RegistryKey,
-    RegistryValueName,
-    RegistryValueData,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
+    RegistryValueData, InitiatingProcessFileName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // Query 3.4: Tailscale Network Connections (DERP/WireGuard)
 DeviceNetworkEvents
@@ -275,15 +202,9 @@ DeviceNetworkEvents
     MitreAttack = "T1219",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "Tailscale Network Activity"
-| project
-    TimeGenerated,
-    DeviceName,
-    RemoteIP,
-    RemotePort,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteIP, RemotePort,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // Query 3.5: Windows Service Configuration for Tailscale Prerequisites
 DeviceProcessEvents
@@ -296,15 +217,9 @@ DeviceProcessEvents
     MitreAttack = "T1219",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "Tailscale Prerequisite Service Configuration"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    AccountName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // STAGE 4: T1021.004 - SSH Remote Access
@@ -314,6 +229,7 @@ DeviceProcessEvents
 // Purpose: Detects SSH service usage and remote access attempts
 // False Positives: Legitimate SSH administration
 // Threshold: Context-dependent - unexpected SSH warrants review
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 // Query 4.1: SSH Port Activity
@@ -326,16 +242,9 @@ DeviceNetworkEvents
     MitreAttack = "T1021.004",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "SSH Network Activity"
-| project
-    TimeGenerated,
-    DeviceName,
-    LocalPort,
-    RemotePort,
-    RemoteIP,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, LocalPort, RemotePort, RemoteIP,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // Query 4.2: SSH Service Start
 DeviceProcessEvents
@@ -346,15 +255,9 @@ DeviceProcessEvents
     MitreAttack = "T1021.004",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "SSH Service Start"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    AccountName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // Query 4.3: Processes Spawned by SSHD
 DeviceProcessEvents
@@ -366,16 +269,9 @@ DeviceProcessEvents
     MitreAttack = "T1021.004",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "SSHD Child Process"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 // ============================================================
 // STAGE 5: T1041 - Exfiltration Over C2 Channel
@@ -385,13 +281,14 @@ DeviceProcessEvents
 // Purpose: Detects data staging, archiving, and exfiltration patterns
 // False Positives: Legitimate backup operations
 // Threshold: Mass file access + archiving is high-confidence
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 // Query 5.1: Mass File Creation in Staging Directory
 DeviceFileEvents
 | where ActionType == "FileCreated"
 | where FolderPath contains "exfil" or FolderPath contains "staging"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FileCount = count(),
     TotalSize = sum(FileSize),
     FileList = make_set(FileName)
@@ -403,16 +300,9 @@ DeviceFileEvents
     MitreAttack = "T1041",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "Mass File Staging"
-| project
-    TimeGenerated,
-    DeviceName,
-    InitiatingProcessFileName,
-    FileCount,
-    TotalSize,
-    FileList,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, FileCount,
+    TotalSize, FileList, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // Query 5.2: Sensitive File Pattern Creation
 DeviceFileEvents
@@ -424,16 +314,9 @@ DeviceFileEvents
     MitreAttack = "T1041",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "Sensitive File Pattern"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    FolderPath,
-    FileSize,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, FileSize,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 
 // Query 5.3: Archive Creation for Exfiltration
 DeviceFileEvents
@@ -446,16 +329,9 @@ DeviceFileEvents
     MitreAttack = "T1041",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "Exfiltration Archive Creation"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    FolderPath,
-    FileSize,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, FileSize,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 
 // Query 5.4: Large Archive Creation in F0 Directory
 DeviceFileEvents
@@ -469,16 +345,9 @@ DeviceFileEvents
     MitreAttack = "T1041",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "F0RT1KA Exfiltration Archive"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    FolderPath,
-    FileSize,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, FileSize,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // CORRELATION: Multi-Stage Attack Chain Detection
@@ -488,13 +357,14 @@ DeviceFileEvents
 // Purpose: Correlates multiple stages to detect full attack chain
 // False Positives: Very low - requires multiple indicators
 // Threshold: Any match is critical
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 // Query 6.1: Full Tailscale Remote Access Killchain
 let TailscaleDownload = DeviceFileEvents
 | where ActionType == "FileCreated"
 | where FileName contains "tailscale" and (FileName endswith ".msi" or FileName endswith ".exe")
-| distinct DeviceName, TimeGenerated;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, TimeGenerated;
 
 let SSHInstall = DeviceProcessEvents
 | where ProcessCommandLine has_any ("install-sshd.ps1", "OpenSSH.Server")
@@ -520,19 +390,25 @@ TailscaleDownload
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "Tailscale Remote Access Killchain Detected"
 | project
+    Timestamp,
+    DeviceId,
+    ReportId,
     DeviceName,
     Detection = DetectionName,
     ThreatScore,
     Severity,
     ThreatType,
     MitreAttack,
-    TestID
+    TestID,
+    InitiatingProcessFileName,
+    InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // Query 6.2: F0RT1KA Test Binary Execution Chain
 DeviceProcessEvents
 | where FolderPath startswith "C:\\F0\\"
 | where FileName startswith "eafce2fc-" and FileName endswith ".exe"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     StageCount = dcount(FileName),
     Stages = make_set(FileName),
     FirstSeen = min(TimeGenerated),
@@ -546,27 +422,23 @@ DeviceProcessEvents
     MitreAttack = "T1105,T1219,T1543.003,T1021.004,T1041",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "F0RT1KA Test Execution Chain"
-| project
-    DeviceName,
-    StageCount,
-    Stages,
-    FirstSeen,
-    LastSeen,
-    ThreatScore,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, StageCount, Stages, FirstSeen, LastSeen,
+    ThreatScore, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // Query 6.3: Remote Access Tool + Service Installation Correlation
 let RemoteAccessTool = DeviceFileEvents
 | where FileName has_any ("tailscale", "anydesk", "teamviewer")
 | where ActionType == "FileCreated"
-| project DeviceName, RATTime = TimeGenerated, RATFile = FileName;
+| project DeviceName, RATTime = TimeGenerated, RATFile = FileName, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 let ServiceInstall = DeviceRegistryEvents
 | where RegistryKey has "\\Services\\" and ActionType == "RegistryValueSet"
 | where RegistryKey has_any ("sshd", "Tailscale", "AnyDesk", "TeamViewer")
-| project DeviceName, ServiceTime = TimeGenerated, ServiceKey = RegistryKey;
+| project DeviceName, ServiceTime = TimeGenerated, ServiceKey = RegistryKey, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 
 RemoteAccessTool
 | join kind=inner (ServiceInstall) on DeviceName
@@ -578,20 +450,14 @@ RemoteAccessTool
     MitreAttack = "T1219,T1543.003",
     TestID = "eafce2fc-75fd-4c62-92dc-32cabe5cf206",
     DetectionName = "RAT Installation with Service Persistence"
-| project
-    DeviceName,
-    RATFile,
-    RATTime,
-    ServiceKey,
-    ServiceTime,
-    ThreatScore,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, RATFile, RATTime, ServiceKey, ServiceTime,
+    ThreatScore, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 // ============================================================
 // HUNTING: Anomaly Detection Queries
 // Purpose: Proactive threat hunting
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 // Query 7.1: Unusual MSI Installations from Non-Standard Paths
@@ -606,22 +472,17 @@ DeviceProcessEvents
     ThreatType = "Suspicious MSI Installation",
     MitreAttack = "T1219",
     DetectionName = "Non-Standard MSI Installation Path"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    AccountName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // Query 7.2: Service Creation Anomaly Detection
 let ServiceBaseline = DeviceRegistryEvents
 | where RegistryKey has "\\Services\\"
 | where ActionType == "RegistryValueSet"
 | where TimeGenerated > ago(30d)
-| summarize Count = count() by ServiceName = extract(@"\\Services\\([^\\]+)", 1, RegistryKey)
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    Count = count() by ServiceName = extract(@"\\Services\\([^\\]+)", 1, RegistryKey)
 | where Count < 5;
 
 DeviceRegistryEvents
@@ -635,15 +496,9 @@ DeviceRegistryEvents
     ThreatType = "Rare Service Creation",
     MitreAttack = "T1543.003",
     DetectionName = "Anomalous Service Installation"
-| project
-    TimeGenerated,
-    DeviceName,
-    ServiceName,
-    RegistryKey,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ServiceName, RegistryKey,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // ============================================================
 // END OF DETECTION QUERIES

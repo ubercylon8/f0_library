@@ -12,6 +12,7 @@
 //                  excluding known backup agent parent processes
 //                  (e.g., veeam, backup exec service accounts).
 // Threshold: Alert on first occurrence — zero tolerance recommended.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "vssadmin.exe"
@@ -25,9 +26,9 @@ DeviceProcessEvents
     ThreatType    = "Recovery-Inhibition",
     MitreAttack   = "T1490",
     TestID        = "e1b7f2a5-0c6d-7b4e-1f8a-5d6e7f8a9b05"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, ProcessCommandLine, Severity,
-          ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -44,6 +45,7 @@ DeviceProcessEvents
 //                  names or change-management windows.
 // Threshold: Alert immediately; bcdedit modification is rare in
 //            legitimate non-admin scenarios.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "bcdedit.exe"
@@ -60,9 +62,9 @@ DeviceProcessEvents
     ThreatType    = "Recovery-Inhibition",
     MitreAttack   = "T1490",
     TestID        = "e1b7f2a5-0c6d-7b4e-1f8a-5d6e7f8a9b05"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, ProcessCommandLine, Severity,
-          ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -79,6 +81,7 @@ DeviceProcessEvents
 //                  SYSTEM context during maintenance windows.
 // Threshold: Alert on any "delete catalog" or keepVersions:0 usage
 //            outside known maintenance windows.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "wbadmin.exe"
@@ -93,9 +96,9 @@ DeviceProcessEvents
     ThreatType    = "Recovery-Inhibition",
     MitreAttack   = "T1490",
     TestID        = "e1b7f2a5-0c6d-7b4e-1f8a-5d6e7f8a9b05"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, ProcessCommandLine, Severity,
-          ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -110,6 +113,7 @@ DeviceProcessEvents
 // False Positives: Very rare in production; legitimate shadow-copy
 //                  management is almost always via VSS API not WMIC.
 // Threshold: Alert on first occurrence.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "wmic.exe"
@@ -120,9 +124,9 @@ DeviceProcessEvents
     ThreatType    = "Recovery-Inhibition",
     MitreAttack   = "T1490",
     TestID        = "e1b7f2a5-0c6d-7b4e-1f8a-5d6e7f8a9b05"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, ProcessCommandLine, Severity,
-          ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -138,6 +142,7 @@ DeviceProcessEvents
 //                  backup automation accounts or scheduled task names.
 // Threshold: Combine with additional ransomware indicators before
 //            paging on-call (medium confidence standalone).
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName in~ ("powershell.exe", "pwsh.exe")
@@ -155,8 +160,9 @@ DeviceProcessEvents
     ThreatType    = "Recovery-Inhibition",
     MitreAttack   = "T1490",
     TestID        = "e1b7f2a5-0c6d-7b4e-1f8a-5d6e7f8a9b05"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ProcessCommandLine, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -200,6 +206,7 @@ SecurityEvent
 // False Positives: WMI-based software deployment; filter on known
 //                  SCCM/Intune service account contexts.
 // Threshold: Alert on suspicious parent-child combinations.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName in~ ("vssadmin.exe", "bcdedit.exe", "wbadmin.exe")
@@ -214,9 +221,9 @@ DeviceProcessEvents
     ThreatType    = "Recovery-Inhibition-ParentChain",
     MitreAttack   = "T1490",
     TestID        = "e1b7f2a5-0c6d-7b4e-1f8a-5d6e7f8a9b05"
-| project TimeGenerated, DeviceName, AccountName,
-          InitiatingProcessFileName, InitiatingProcessCommandLine,
-          FileName, ProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, FileName, ProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -234,6 +241,7 @@ DeviceProcessEvents
 //                  simultaneously touch VSS, BCD, and backup catalog.
 //                  Document in suppression list.
 // Threshold: Two or more distinct recovery tools within 15 minutes.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let RecoveryToolEvents =
     DeviceProcessEvents
@@ -244,10 +252,11 @@ let RecoveryToolEvents =
           "delete catalog", "delete systemstatebackup",
           "shadowcopy delete"
       )
-    | project TimeGenerated, DeviceName, AccountName,
-              FileName, ProcessCommandLine;
+    | project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine, Timestamp,
+        DeviceId, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 RecoveryToolEvents
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
       ToolsUsed    = make_set(FileName),
       CommandLines = make_set(ProcessCommandLine),
       EventCount   = count(),
@@ -260,5 +269,6 @@ RecoveryToolEvents
     ThreatType    = "Recovery-Inhibition-Correlated",
     MitreAttack   = "T1490",
     TestID        = "e1b7f2a5-0c6d-7b4e-1f8a-5d6e7f8a9b05"
-| project FirstEvent, LastEvent, DeviceName, AccountName, ToolsUsed,
-          CommandLines, EventCount, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FirstEvent, LastEvent, AccountName, ToolsUsed,
+    CommandLines, EventCount, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName

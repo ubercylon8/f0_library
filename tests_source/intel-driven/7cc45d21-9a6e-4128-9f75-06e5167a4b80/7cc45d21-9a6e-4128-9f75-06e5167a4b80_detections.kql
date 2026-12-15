@@ -13,6 +13,7 @@
 // (LOLBin command lines, deployment artifacts, OS event surface),
 // never any test-harness artifact. Would fire on a real intrusion
 // using the actor's own tooling.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 // ------------------------------------------------------------
@@ -23,9 +24,10 @@
 DeviceProcessEvents
 | where FileName =~ "wmic.exe" or FileName in~ ("powershell.exe", "pwsh.exe")
 | where ProcessCommandLine has_all ("SecurityCenter2", "AntiVirusProduct")
-| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 2: EDR Service & Process Probing Burst (T1518.001)
@@ -49,11 +51,14 @@ union isfuzzy=true
     | where ProcessCommandLine has_any ("csagent","csfalcon","sophos","sensedefend","crowdstrike",
                                         "sentinelone","defender","sep","mbam")
     | extend Probe = "tasklist filtered for EDR processes")
-| summarize Probes = count(), ProbeTypes = make_set(Probe, 2), SampleCmds = make_set(ProcessCommandLine, 8)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    Probes = count(), ProbeTypes = make_set(Probe, 2), SampleCmds = make_set(ProcessCommandLine, 8)
     by DeviceName, AccountName, bin(TimeGenerated, 10m)
 | where Probes >= 3
-| project TimeGenerated, DeviceName, AccountName, Probes, ProbeTypes, SampleCmds
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, Probes, ProbeTypes, SampleCmds,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 3: Mass Domain/Local Account Enumeration Burst (T1087/T1082)
@@ -69,12 +74,15 @@ DeviceProcessEvents
 | where ProcessCommandLine has "domain" or ProcessCommandLine has "localgroup"
 | where ProcessCommandLine has "user" or ProcessCommandLine has "group"
 | extend VMWareGroupEnum = ProcessCommandLine contains "__vmware__"
-| summarize EnumCommands = count(), VMWareGroupEnum = any(VMWareGroupEnum),
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    EnumCommands = count(), VMWareGroupEnum = any(VMWareGroupEnum),
             SampleCmds = make_set(ProcessCommandLine, 10)
     by DeviceName, AccountName, bin(TimeGenerated, 15m)
 | where EnumCommands >= 4 or VMWareGroupEnum
-| project TimeGenerated, DeviceName, AccountName, EnumCommands, VMWareGroupEnum, SampleCmds
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, EnumCommands, VMWareGroupEnum,
+    SampleCmds, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 4: Encoded PowerShell Recon Probe with Evasion Flags (T1082)
@@ -90,9 +98,10 @@ DeviceProcessEvents
 | where ProcessCommandLine contains "-noni" or ProcessCommandLine contains "-nop"
     or ProcessCommandLine contains "-w 1" or ProcessCommandLine contains "-WindowStyle Hidden"
 | extend PayloadHint = "decode base64 — known actor probe resolves to (Get-ADDomain).PDCEmulator"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, PayloadHint,
-          InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, PayloadHint,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 5: Remote-Access Tool Executed from Non-Standard Path (T1036/T1219)
@@ -107,9 +116,10 @@ DeviceProcessEvents
 | where (FileName startswith "velociraptor" and FolderPath !startswith @"C:\Program Files"
         and FolderPath !startswith @"C:\Program Files (x86)")
     or FolderPath contains @"\PerfLogs\"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 6: Velociraptor Deployment Artifacts on Disk (T1219)
@@ -122,9 +132,10 @@ DeviceProcessEvents
 DeviceFileEvents
 | where FileName in~ ("client.config.yaml", "client.writeback", "server.config.yaml")
 | extend ConfigDrop = not(InitiatingProcessFileName startswith "velociraptor")
-| project TimeGenerated, DeviceName, FolderPath, FileName, ConfigDrop,
-          InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, FolderPath, FileName, ConfigDrop,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 7: Velociraptor Control-Plane Beacon Shape (T1219)
@@ -142,9 +153,10 @@ union isfuzzy=true
     | where InitiatingProcessFileName startswith "velociraptor"
     | where RemotePort in (8000, 8800)
     | extend BeaconShape = strcat("Velociraptor process to frontend port ", RemotePort))
-| project TimeGenerated, DeviceName, RemoteUrl, RemoteIP, RemotePort,
-          InitiatingProcessFileName, InitiatingProcessCommandLine, BeaconShape
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteUrl, RemoteIP, RemotePort,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, BeaconShape,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 8: WMI Remote Process Creation (T1047)
@@ -164,9 +176,10 @@ union isfuzzy=true
     | where ProcessCommandLine contains "New-CimSession" and ProcessCommandLine contains "Invoke-CimMethod"
     | where ProcessCommandLine contains "DCOM" or ProcessCommandLine contains "Win32_Process"
     | extend LateralShape = "PowerShell DCOM WMI remote execution")
-| project TimeGenerated, DeviceName, AccountName, LateralShape, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessCommandLine
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, LateralShape, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 9: NetExec Credential-Dumping Command Shape (T1047/T1021.002)
@@ -181,9 +194,10 @@ DeviceProcessEvents
 | where ProcessCommandLine contains "--sam"
     or ProcessCommandLine contains "--lsa"
     or ProcessCommandLine contains "--ntds"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 10: ADMIN$ Share Session + Lateral Tool Transfer (T1021.002/T1570)
@@ -201,9 +215,11 @@ union isfuzzy=true
     | where FolderPath contains @"\ADMIN$\"
     | where FileName endswith_any (".exe", ".dll", ".ps1", ".bat", ".cmd", ".sys")
     | extend Signal = "Executable written into ADMIN$")
-| project TimeGenerated, DeviceName, AccountName, Signal, ProcessCommandLine, FolderPath, FileName,
-          InitiatingProcessFileName, InitiatingProcessAccountName, InitiatingProcessRemoteSessionDeviceName
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, Signal, ProcessCommandLine,
+    FolderPath, FileName, InitiatingProcessFileName, InitiatingProcessAccountName,
+    InitiatingProcessRemoteSessionDeviceName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 11: RDP Enablement Probe & Tamper (T1021.001)
@@ -228,9 +244,11 @@ union isfuzzy=true
     | where RegistryValueName =~ "fDenyTSConnections"
     | where toint(RegistryValueData) == 0
     | extend RdpSignal = "fDenyTSConnections set to 0 (RDP enabled)")
-| project TimeGenerated, DeviceName, AccountName, RdpSignal, ProcessCommandLine, RegistryKey,
-          RegistryValueName, RegistryValueData, InitiatingProcessFileName, InitiatingProcessCommandLine
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, RdpSignal, ProcessCommandLine,
+    RegistryKey, RegistryValueName, RegistryValueData, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 12: Group Policy Management Abuse (T1484.001)
@@ -249,9 +267,10 @@ union isfuzzy=true
     | where ProcessCommandLine contains "New-GPO" or ProcessCommandLine contains "Set-GPRegistryValue"
         or ProcessCommandLine contains "New-GPLink" or ProcessCommandLine contains "Set-GPPermissions"
     | extend GpoSignal = "GPO manipulation via GroupPolicy cmdlets")
-| project TimeGenerated, DeviceName, AccountName, GpoSignal, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessCommandLine
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, GpoSignal, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 13: SYSVOL Policy File Modification (T1484.001)
@@ -266,9 +285,10 @@ DeviceFileEvents
 | where FolderPath contains @"\Policies\"
 | where FileName in~ ("Registry.pol", "gpt.ini", "Scripts.ini", "pScripts.ini")
 | extend IsVersionBump = FileName =~ "gpt.ini"
-| project TimeGenerated, DeviceName, FolderPath, FileName, IsVersionBump,
-          InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, FolderPath, FileName, IsVersionBump,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 14: Payload Launch from NETLOGON Share (T1484.001)
@@ -283,9 +303,10 @@ DeviceProcessEvents
     or ProcessCommandLine contains ".cmd" or ProcessCommandLine contains "--password"
 | extend DeploySignal = iff(ProcessCommandLine contains "--password",
     "NETLOGON payload launch with embedded password key", "Execution from NETLOGON share")
-| project TimeGenerated, DeviceName, AccountName, DeploySignal, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessCommandLine
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, DeploySignal, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 15: Masqueraded SYSTEM Scheduled Task with High-Frequency Schedule (T1053.005)
@@ -302,9 +323,10 @@ DeviceProcessEvents
 | where ProcessCommandLine contains "/sc minute" or ProcessCommandLine contains "/mo 1"
     or ProcessCommandLine contains "/mo 2" or ProcessCommandLine contains @"\Windows\Temp\"
     or ProcessCommandLine contains "WindowsConnSvc"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessCommandLine
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 16: Service Created with Staging-Path or Masqueraded Binary (T1543.003)
@@ -320,9 +342,10 @@ DeviceProcessEvents
     or ProcessCommandLine contains @"\Users\Public\"
     or ProcessCommandLine contains "Velociraptor" or ProcessCommandLine contains "Cloudflared"
     or ProcessCommandLine contains "AnyDesk"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessCommandLine
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
+| order by Timestamp desc
 
 // ------------------------------------------------------------
 // Query 17: New Account Added then Elevated to Administrators (T1136.001)
@@ -335,17 +358,22 @@ let AccountAdd = DeviceProcessEvents
 | where FileName in~ ("net.exe", "net1.exe")
 | where ProcessCommandLine has "user" and ProcessCommandLine contains "/add"
 | project AddTime = TimeGenerated, DeviceId, DeviceName, AccountName,
-          NewUser = tostring(extract(@"user\s+([^\s/]+)", 1, ProcessCommandLine)),
-          AddCmd = ProcessCommandLine, AddInitiator = InitiatingProcessFileName;
+    NewUser = tostring(extract(@"user\s+([^\s/]+)", 1, ProcessCommandLine)),
+    AddCmd = ProcessCommandLine, AddInitiator = InitiatingProcessFileName, Timestamp, ReportId,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let GroupAdd = DeviceProcessEvents
 | where FileName in~ ("net.exe", "net1.exe")
 | where ProcessCommandLine has "localgroup" and ProcessCommandLine has "administrators"
     and ProcessCommandLine contains "/add"
-| project GroupTime = TimeGenerated, DeviceId, DeviceName, GroupCmd = ProcessCommandLine;
+| project GroupTime = TimeGenerated, DeviceId, DeviceName, GroupCmd = ProcessCommandLine, Timestamp,
+    ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 AccountAdd
 | join kind=inner GroupAdd on DeviceId, DeviceName
 | where GroupTime between (AddTime .. (AddTime + 30m))
-| project AddTime, GroupTime, DeviceName, AccountName, NewUser, AddCmd, GroupCmd
+| project Timestamp, DeviceId, ReportId, DeviceName, AddTime, GroupTime, AccountName, NewUser,
+    AddCmd, GroupCmd, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 | order by AddTime desc
 
 // ------------------------------------------------------------
@@ -360,16 +388,19 @@ let ReconSignals = DeviceProcessEvents
     or (FileName =~ "sc.exe" and ProcessCommandLine has "query"
         and ProcessCommandLine has_any ("WinDefend","Sense","CSFalconService","SepMasterService","SophosMMS"))
     or (FileName in~ ("net.exe", "net1.exe") and ProcessCommandLine has "domain")
-| project TimeGenerated, DeviceName, Signal = "Discovery: security-product/account enumeration (T1518.001/T1087)";
+| project TimeGenerated, DeviceName, Signal = "Discovery: security-product/account enumeration (T1518.001/T1087)", Timestamp, DeviceId, ReportId,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let RatSignals = DeviceFileEvents
 | where FileName in~ ("client.config.yaml", "client.writeback")
-| project TimeGenerated, DeviceName, Signal = "Unsanctioned remote-access tool deployment artifacts (T1219)";
+| project TimeGenerated, DeviceName, Signal = "Unsanctioned remote-access tool deployment artifacts (T1219)", Timestamp, DeviceId, ReportId,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let LateralSignals = DeviceProcessEvents
 | where (FileName =~ "wmic.exe" and ProcessCommandLine has_all ("/node:", "process", "call", "create"))
     or (FileName in~ ("net.exe", "net1.exe") and ProcessCommandLine has "use"
         and ProcessCommandLine contains "ADMIN$")
     or FileName in~ ("nxc.exe", "netexec.exe")
-| project TimeGenerated, DeviceName, Signal = "LOLBin lateral movement (T1047/T1021.002)";
+| project TimeGenerated, DeviceName, Signal = "LOLBin lateral movement (T1047/T1021.002)", Timestamp, DeviceId, ReportId,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let PersistSignals = DeviceProcessEvents
 | where (FileName =~ "schtasks.exe" and ProcessCommandLine contains "/create"
         and ProcessCommandLine contains "/ru" and ProcessCommandLine contains "SYSTEM")
@@ -377,11 +408,16 @@ let PersistSignals = DeviceProcessEvents
         and ProcessCommandLine contains "binPath=")
     or (FileName in~ ("net.exe", "net1.exe") and ProcessCommandLine has "user"
         and ProcessCommandLine contains "/add")
-| project TimeGenerated, DeviceName, Signal = "Persistence primitives (T1053.005/T1543.003/T1136.001)";
+| project TimeGenerated, DeviceName,
+    Signal = "Persistence primitives (T1053.005/T1543.003/T1136.001)", Timestamp, DeviceId,
+    ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 union isfuzzy=true ReconSignals, RatSignals, LateralSignals, PersistSignals
-| summarize Signals = make_set(Signal), StageCount = dcount(Signal), Events = count()
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    Signals = make_set(Signal), StageCount = dcount(Signal), Events = count()
     by DeviceName, bin(TimeGenerated, 1h)
 | where StageCount >= 2
 | extend Severity = iff(StageCount >= 3, "Critical", "High")
-| project TimeGenerated, DeviceName, StageCount, Events, Signals, Severity
-| order by TimeGenerated desc
+| project Timestamp, DeviceId, ReportId, DeviceName, StageCount, Events, Signals, Severity,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
+| order by Timestamp desc

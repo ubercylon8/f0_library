@@ -9,6 +9,7 @@
 // =====================================================================
 // 1. HIGHEST VALUE — System32\wermgr.exe integrity change (FileModified)
 //    A protected System32 binary being overwritten is the crux of this LPE.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =====================================================================
 DeviceFileEvents
 | where ActionType in ("FileModified", "FileCreated", "FileRenamed")
@@ -16,15 +17,16 @@ DeviceFileEvents
     or FileName =~ "wermgr.exe.rp_old"
 | where not(InitiatingProcessFolderPath has @"\Windows\servicing\")     // exclude legit servicing/CBS
 | where InitiatingProcessFileName !in~ ("TiWorker.exe", "TrustedInstaller.exe", "msmpeng.exe")
-| project Timestamp, DeviceName, FolderPath, FileName, ActionType,
-          InitiatingProcessFileName, InitiatingProcessAccountName,
-          InitiatingProcessIntegrityLevel, SHA256
+| project Timestamp, DeviceId, ReportId, DeviceName, FolderPath, FileName, ActionType,
+    InitiatingProcessFileName, InitiatingProcessAccountName, InitiatingProcessIntegrityLevel,
+    SHA256, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | sort by Timestamp desc
 
 // =====================================================================
 // 2. HIGH VALUE — MpClient.dll loaded by a NON-Defender process
 //    Programmatic Defender scan/clean (MpManagerOpen/MpScanStart/MpCleanStart)
 //    from a random user process is a strong signal of remediation-path abuse.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =====================================================================
 DeviceImageLoadEvents
 | where FileName =~ "MpClient.dll"
@@ -32,51 +34,61 @@ DeviceImageLoadEvents
     and InitiatingProcessFolderPath !has @"\Microsoft\Windows Defender\"
 | where InitiatingProcessFileName !in~ ("MsMpEng.exe", "MpCmdRun.exe", "NisSrv.exe",
         "MpDlpService.exe", "smartscreen.exe")
-| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath,
-          InitiatingProcessAccountName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessAccountName, InitiatingProcessCommandLine,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | sort by Timestamp desc
 
 // =====================================================================
 // 3. HIGH VALUE — WER QueueReporting task spawns wermgr.exe -> SYSTEM console
 //    Process-tree anomaly: wermgr.exe (as SYSTEM) parenting conhost/cmd in an
 //    interactive session shortly after the System32 write.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =====================================================================
 DeviceProcessEvents
 | where InitiatingProcessFileName =~ "wermgr.exe"
 | where FileName in~ ("conhost.exe", "cmd.exe", "powershell.exe")
 | where InitiatingProcessAccountName in~ ("system", "nt authority\\system")
 | where SessionId != 0    // interactive session, not session 0
-| project Timestamp, DeviceName, FileName, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessAccountName, SessionId,
-          InitiatingProcessParentFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessAccountName, SessionId,
+    InitiatingProcessParentFileName, InitiatingProcessFolderPath, FolderPath, SHA1
 | sort by Timestamp desc
 
 // =====================================================================
 // 4. SUPPORTING — Scheduled Task Run of QueueReporting via COM from a user proc
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =====================================================================
 DeviceEvents
 | where ActionType in ("ScheduledTaskCreated", "ScheduledTaskUpdated", "AppControlExecutableAudited", "PnpDeviceConnected")
 | where AdditionalFields has "QueueReporting" or AdditionalFields has @"Windows Error Reporting"
-| project Timestamp, DeviceName, ActionType, InitiatingProcessFileName,
-          InitiatingProcessAccountName, AdditionalFields
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, InitiatingProcessFileName,
+    InitiatingProcessAccountName, AdditionalFields, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | sort by Timestamp desc
 
 // =====================================================================
 // 5. SUPPORTING — Correlated chain: MpClient load + wermgr write within 5 min
 //    Raises confidence by joining signal (2) and signal (1) on the same device.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // =====================================================================
 let mpLoads =
     DeviceImageLoadEvents
     | where FileName =~ "MpClient.dll"
     | where InitiatingProcessFolderPath !has @"\Windows Defender\"
-    | project DeviceName, mpTime = Timestamp, mpProc = InitiatingProcessFileName;
+    | project DeviceName, mpTime = Timestamp, mpProc = InitiatingProcessFileName, Timestamp,
+        DeviceId, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 let wermgrWrites =
     DeviceFileEvents
     | where FolderPath has @"\Windows\System32\wermgr.exe"
     | where ActionType in ("FileModified", "FileCreated")
-    | project DeviceName, wTime = Timestamp, wProc = InitiatingProcessFileName;
+    | project DeviceName, wTime = Timestamp, wProc = InitiatingProcessFileName, Timestamp, DeviceId,
+        ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 mpLoads
 | join kind=inner wermgrWrites on DeviceName
 | where wTime between (mpTime .. (mpTime + 5m))
-| project DeviceName, mpTime, mpProc, wTime, wProc
+| project Timestamp, DeviceId, ReportId, DeviceName, mpTime, mpProc, wTime, wProc,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | sort by wTime desc

@@ -22,6 +22,7 @@
 // Confidence: HIGH
 // False Positives: Legitimate driver installations, hardware updates
 // Threshold: Any .sys file in C:\F0 or unexpected locations
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -36,9 +37,9 @@ DeviceFileEvents
     FolderPath has "\\Downloads\\", "Medium - Downloads folder driver",
     "Medium - Non-standard driver location"
 )
-| project TimeGenerated, DeviceName, FileName, FolderPath, FileSize,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256,
-    SuspiciousIndicators
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, FileSize,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256, SuspiciousIndicators,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = case(
         SuspiciousIndicators has "High", "High",
@@ -55,6 +56,7 @@ DeviceFileEvents
 // Confidence: HIGH
 // False Positives: Legitimate ThrottleStop usage (rare in enterprise)
 // Threshold: Any match on known vulnerable driver hashes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -81,8 +83,9 @@ DeviceFileEvents
     "ntbios.sys",       // Various vulnerable driver
     "winio64.sys"       // WinIO vulnerable driver
 )
-| project TimeGenerated, DeviceName, FileName, FolderPath, SHA256, SHA1,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, SHA256, SHA1,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "BYOVD - Known Vulnerable Driver Detected",
@@ -97,6 +100,7 @@ DeviceFileEvents
 // Confidence: HIGH
 // False Positives: Legitimate driver installations
 // Threshold: Kernel service created with non-standard binary path
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -107,8 +111,9 @@ DeviceProcessEvents
 | extend BinaryPath = extract(@"binPath=\s*([^\s]+)", 1, ProcessCommandLine)
 | where BinaryPath has_any ("C:\\F0", "\\Temp\\", "\\AppData\\", "\\Users\\")
     or BinaryPath !has "C:\\Windows\\System32\\drivers"
-| project TimeGenerated, DeviceName, ServiceName, BinaryPath,
-    ProcessCommandLine, InitiatingProcessFileName, AccountName
+| project Timestamp, DeviceId, ReportId, DeviceName, ServiceName, BinaryPath, ProcessCommandLine,
+    InitiatingProcessFileName, AccountName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "BYOVD - Suspicious Kernel Service Creation",
@@ -153,6 +158,7 @@ union
 // Confidence: HIGH
 // False Positives: Legitimate GPO changes (verify with change management)
 // Threshold: Any modification to DisableAntiSpyware key
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceRegistryEvents
@@ -161,8 +167,9 @@ DeviceRegistryEvents
 | where RegistryKey has "Windows Defender"
 | where RegistryValueName in~ ("DisableAntiSpyware", "DisableRealtimeMonitoring", "TamperProtection")
 | where InitiatingProcessFileName !in~ ("MsMpEng.exe", "svchost.exe", "gpupdate.exe", "WaaSMedicAgent.exe")
-| project TimeGenerated, DeviceName, RegistryKey, RegistryValueName,
-    RegistryValueData, InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
+    RegistryValueData, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessAccountName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = case(
         RegistryValueName == "DisableAntiSpyware", "Critical",
@@ -181,6 +188,7 @@ DeviceRegistryEvents
 // Confidence: HIGH
 // False Positives: IT automation scripts (verify against known scripts)
 // Threshold: PowerShell with ExecutionPolicy Bypass + Defender registry access
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -196,8 +204,9 @@ DeviceProcessEvents
     "Set-ItemProperty",
     "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows Defender"
 )
-| project TimeGenerated, DeviceName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, AccountName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Defense Evasion - PowerShell Defender Tampering",
@@ -270,6 +279,7 @@ SecurityEvent
 // Confidence: HIGH
 // False Positives: IT troubleshooting, software compatibility testing
 // Threshold: Real-time monitoring disabled
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 union
@@ -280,16 +290,17 @@ union
     | where RegistryValueData == "1"
     | project TimeGenerated, DeviceName, ActionType = "RegistryModification",
         Details = strcat("DisableRealtimeMonitoring set to ", RegistryValueData),
-        InitiatingProcess = InitiatingProcessFileName, Account = AccountName
-    ),
+        InitiatingProcess = InitiatingProcessFileName, Account = InitiatingProcessAccountName,
+        Timestamp, DeviceId, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName),
     (DeviceProcessEvents
     | where TimeGenerated > ago(1h)
     | where ProcessCommandLine has_all ("Set-MpPreference", "DisableRealtimeMonitoring", "true")
         or ProcessCommandLine has_all ("Set-MpPreference", "-DisableRealtimeMonitoring", "$true")
     | project TimeGenerated, DeviceName, ActionType = "PowerShellCommand",
-        Details = ProcessCommandLine,
-        InitiatingProcess = InitiatingProcessFileName, Account = AccountName
-    )
+        Details = ProcessCommandLine, InitiatingProcess = InitiatingProcessFileName,
+        Account = InitiatingProcessAccountName, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName)
 | extend
     Severity = "Critical",
     ThreatType = "Defense Evasion - Real-Time Protection Disabled",
@@ -304,6 +315,7 @@ union
 // Confidence: HIGH
 // False Positives: Very rare (requires multiple correlated indicators)
 // Threshold: 2+ indicators within 30-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let DriverDrops = DeviceFileEvents
@@ -332,7 +344,8 @@ let PowerShellBypass = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where FileName in~ ("powershell.exe", "pwsh.exe")
 | where ProcessCommandLine has "-ExecutionPolicy" and ProcessCommandLine has "Bypass"
-| summarize PSCount = count()
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    PSCount = count()
     by DeviceName, bin(TimeGenerated, 30m)
 | where PSCount >= 1;
 // Correlate all indicators
@@ -344,9 +357,9 @@ DriverDrops
     toint(isnotnull(ServiceCount)) + toint(isnotnull(TamperCount)) +
     toint(isnotnull(PSCount))
 | where IndicatorCount >= 2
-| project TimeGenerated, DeviceName, IndicatorCount,
-    Drivers, Services, TamperedKeys,
-    DriverCount, ServiceCount, TamperCount, PSCount
+| project Timestamp, DeviceId, ReportId, DeviceName, IndicatorCount, Drivers, Services,
+    TamperedKeys, DriverCount, ServiceCount, TamperCount, PSCount, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = case(
         IndicatorCount >= 4, "Critical",
@@ -365,6 +378,7 @@ DriverDrops
 // Confidence: HIGH
 // False Positives: F0RT1KA legitimate testing
 // Threshold: Any .ps1 file in C:\F0
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -372,8 +386,9 @@ DeviceFileEvents
 | where ActionType == "FileCreated"
 | where FileName endswith ".ps1"
 | where FolderPath has "C:\\F0"
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Suspicious PowerShell Script Drop",
@@ -386,6 +401,7 @@ DeviceFileEvents
 // HUNTING QUERY: Timeline of Akira-style Attack Progression
 // Purpose: Reconstruct attack timeline for incident investigation
 // Confidence: N/A (Hunting)
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let TimeWindow = 2h;
@@ -417,13 +433,15 @@ union
     | where ProcessCommandLine has "Bypass"
     | extend Stage = "4-PowerShellExecution", Details = ProcessCommandLine
     )
-| project TimeGenerated, DeviceName, Stage, Details
-| order by TimeGenerated asc
+| project Timestamp, DeviceId, ReportId, DeviceName, Stage, Details, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
+| order by Timestamp asc
 
 
 // ============================================================================
 // ALERT SUMMARY DASHBOARD QUERY
 // Purpose: Aggregate BYOVD-related detections for SOC dashboard
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let BYOVDDetections = union
@@ -431,28 +449,29 @@ let BYOVDDetections = union
     | where TimeGenerated > ago(24h)
     | where FileName endswith ".sys"
     | where FolderPath has_any ("C:\\F0", "\\Temp\\")
-    | summarize EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Driver File Drop"
     ),
     (DeviceProcessEvents
     | where TimeGenerated > ago(24h)
     | where FileName =~ "sc.exe"
     | where ProcessCommandLine has_all ("create", "kernel")
-    | summarize EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Kernel Service Creation"
     ),
     (DeviceRegistryEvents
     | where TimeGenerated > ago(24h)
     | where RegistryKey has "Windows Defender"
     | where RegistryValueName has_any ("DisableAntiSpyware", "DisableRealtimeMonitoring")
-    | summarize EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Defender Registry Tampering"
     );
 BYOVDDetections
-| summarize TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
     by DeviceName, bin(TimeGenerated, 1h)
 | order by TotalEvents desc
-| project TimeGenerated, DeviceName, TotalEvents, DetectionTypes,
+| project Timestamp, DeviceId, ReportId, DeviceName, TotalEvents, DetectionTypes,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
     Severity = case(TotalEvents >= 5, "Critical", TotalEvents >= 3, "High", "Medium"),
     ThreatType = "BYOVD Attack Activity Cluster",
     MitreAttack = "T1068, T1562.001",

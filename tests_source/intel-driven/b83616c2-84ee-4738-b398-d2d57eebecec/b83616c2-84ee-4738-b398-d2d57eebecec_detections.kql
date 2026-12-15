@@ -22,6 +22,7 @@
 // Confidence: HIGH
 // False Positives: Security software, legitimate debugging (rare)
 // Threshold: Any access from non-system processes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -43,9 +44,9 @@ DeviceProcessEvents
 )
 | where ProcessCommandLine has_any ("lsass", "LSASS")
     or FileName =~ "lsass.exe"
-| project TimeGenerated, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine, ProcessId, ParentProcessId
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessCommandLine, ProcessId, ParentProcessId,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "LSASS Process Access Attempt",
@@ -60,6 +61,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Authorized penetration testing, security assessments
 // Threshold: Any execution matching these patterns
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -74,8 +76,9 @@ DeviceProcessEvents
     ProcessCommandLine has "-o:", "NativeDump Output Specified",
     "Generic Credential Dumper Pattern"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, ProcessId, ParentProcessId, DumpIndicator
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, ProcessId, ParentProcessId, DumpIndicator, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "NativeDump/NimDump Credential Dumper",
@@ -127,6 +130,7 @@ SecurityEvent
 // Confidence: HIGH
 // False Positives: Legitimate crash dumps, developer debugging
 // Threshold: Dump files created by non-system processes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -143,9 +147,9 @@ DeviceFileEvents
     FileName has "credential", "Credential Dump File",
     "Generic Dump File"
 )
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    SHA256, FileSize, DumpType
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256, FileSize, DumpType,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Potential LSASS Dump File Created",
@@ -188,6 +192,7 @@ SecurityEvent
 // Confidence: MEDIUM-HIGH
 // False Positives: Legitimate software in temp/downloads, installers
 // Threshold: Execution from temp/appdata combined with suspicious patterns
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -201,8 +206,9 @@ DeviceProcessEvents
     ProcessCommandLine has "lsass", "LSASS Targeting Command",
     "Suspicious Pattern Match"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, SHA256, ExecutionRisk, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, SHA256, ExecutionRisk, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Suspicious Execution from User-Writable Directory",
@@ -217,6 +223,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM
 // False Positives: Some security software, low-level system tools
 // Threshold: Multiple NTAPI functions in same process context
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -236,8 +243,9 @@ DeviceProcessEvents
     ProcessCommandLine has "NtAdjustPrivilegesToken", "Token Manipulation NTAPI",
     "Generic NTAPI Call"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, NTAPIIndicator
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, NTAPIIndicator, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "NTAPI Direct Calls - Potential Credential Dumping",
@@ -252,6 +260,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Authorized penetration testing
 // Threshold: Any occurrence of known tool names
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -271,8 +280,9 @@ DeviceProcessEvents
     ProcessCommandLine has "sekurlsa", "Mimikatz Module",
     "Other Credential Tool"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, ToolType
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, ToolType, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Known Credential Dumping Tool Detected",
@@ -287,14 +297,16 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Very rare (requires multiple correlated indicators)
 // Threshold: 2+ indicators within 30-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let LSASSAccess = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where ProcessCommandLine has "lsass" or FileName has "lsass"
 | where InitiatingProcessFileName !in~ ("csrss.exe", "services.exe", "svchost.exe", "MsMpEng.exe", "lsass.exe")
-| summarize LSASSAccessCount = count() by DeviceName, bin(TimeGenerated, 30m)
-| project Computer = DeviceName, AccessTime = TimeGenerated, LSASSAccessCount;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), LSASSAccessCount = count() by DeviceName, bin(TimeGenerated, 30m)
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer = DeviceName, AccessTime = TimeGenerated, LSASSAccessCount,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let DumpFileCreation = DeviceFileEvents
 | where TimeGenerated > ago(2h)
 | where ActionType == "FileCreated"
@@ -318,7 +330,8 @@ LSASSAccess
     iff(isnotnull(ExecCount), 1, 0)
 )
 | where IndicatorCount >= 2
-| project Computer, TimeGenerated = AccessTime, LSASSAccessCount, DumpCount, ExecCount, IndicatorCount
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer, TimeGenerated = AccessTime, LSASSAccessCount, DumpCount, ExecCount,
+    IndicatorCount, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "LSASS Credential Dumping - Multi-Indicator Detection",
@@ -333,6 +346,7 @@ LSASSAccess
 // Confidence: HIGH
 // False Positives: None - these are actual blocks
 // Threshold: Any LSASS protection event
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceEvents
@@ -346,8 +360,9 @@ DeviceEvents
     AdditionalFields has "detected", "Threat Detected",
     "Protection Event"
 )
-| project TimeGenerated, DeviceName, ActionType, FileName, FolderPath,
-    BlockedAction, AdditionalFields
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, FileName, FolderPath,
+    BlockedAction, AdditionalFields, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Defender LSASS Protection Triggered",
@@ -361,13 +376,14 @@ DeviceEvents
 // Purpose: Hunt for historical LSASS access patterns across environment
 // Confidence: VARIABLE
 // False Positives: Baseline establishment required
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
 | where TimeGenerated > ago(7d)
 | where ProcessCommandLine has "lsass" or FileName =~ "lsass.exe"
 | where InitiatingProcessFileName !in~ ("csrss.exe", "services.exe", "svchost.exe", "MsMpEng.exe", "lsass.exe", "wininit.exe", "System")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     AccessCount = count(),
     UniqueDevices = dcount(DeviceName),
     UniqueAccounts = dcount(AccountName),
@@ -375,8 +391,9 @@ DeviceProcessEvents
     LastSeen = max(TimeGenerated),
     ProcessList = make_set(InitiatingProcessFileName)
     by bin(TimeGenerated, 1d)
-| project TimeGenerated, AccessCount, UniqueDevices, UniqueAccounts,
-    FirstSeen, LastSeen, ProcessList
+| project Timestamp, DeviceId, ReportId, DeviceName, AccessCount, UniqueDevices, UniqueAccounts,
+    FirstSeen, LastSeen, ProcessList, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     ThreatType = "LSASS Access Hunt",
     MitreAttack = "T1003.001"
@@ -385,35 +402,40 @@ DeviceProcessEvents
 // ============================================================================
 // ALERT SUMMARY DASHBOARD QUERY
 // Purpose: Aggregate all LSASS credential dumping detections for SOC dashboard
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let LSASSAccessAlerts = DeviceProcessEvents
 | where TimeGenerated > ago(24h)
 | where ProcessCommandLine has "lsass" or FileName has "lsass"
 | where InitiatingProcessFileName !in~ ("csrss.exe", "services.exe", "svchost.exe", "MsMpEng.exe", "lsass.exe")
-| summarize AccessEvents = count() by DeviceName, bin(TimeGenerated, 1h)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    AccessEvents = count() by DeviceName, bin(TimeGenerated, 1h)
 | extend DetectionType = "LSASS Access Attempt";
 let DumpFileAlerts = DeviceFileEvents
 | where TimeGenerated > ago(24h)
 | where ActionType == "FileCreated"
 | where FileName endswith ".dmp" or FileName endswith ".mdmp"
     or FileName matches regex @"(?i)lsass.*\.(dmp|bin|docx)$"
-| summarize FileEvents = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    FileEvents = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
 | extend DetectionType = "Dump File Creation";
 let ToolAlerts = DeviceProcessEvents
 | where TimeGenerated > ago(24h)
 | where FileName matches regex @"(?i)(mimikatz|native[-_]?dump|nim[-_]?dump|library[-_]?update|procdump|nanodump)"
     or (FolderPath matches regex @"(?i)\\(temp|appdata|downloads)\\" and ProcessCommandLine has_any ("lsass", "-o:", ".dmp"))
-| summarize ToolEvents = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    ToolEvents = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
 | extend DetectionType = "Credential Tool Execution";
 union
-    (LSASSAccessAlerts | project TimeGenerated, Computer = DeviceName, EventCount = AccessEvents, DetectionType),
-    (DumpFileAlerts | project TimeGenerated, Computer, EventCount = FileEvents, DetectionType),
-    (ToolAlerts | project TimeGenerated, Computer, EventCount = ToolEvents, DetectionType)
-| summarize TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
+    (LSASSAccessAlerts | project TimeGenerated, Computer = DeviceName, EventCount = AccessEvents, DetectionType, Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    (DumpFileAlerts | project TimeGenerated, Computer, EventCount = FileEvents, DetectionType, Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    (ToolAlerts | project TimeGenerated, Computer, EventCount = ToolEvents, DetectionType, Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName)
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
     by Computer, bin(TimeGenerated, 1h)
 | order by TotalEvents desc
-| project TimeGenerated, Computer, TotalEvents, DetectionTypes,
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer, TotalEvents, DetectionTypes,
     Severity = case(TotalEvents >= 10, "Critical", TotalEvents >= 5, "High", "Medium"),
-    ThreatType = "LSASS Credential Dumping Activity",
-    MitreAttack = "T1003.001"
+    ThreatType = "LSASS Credential Dumping Activity", MitreAttack = "T1003.001",
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

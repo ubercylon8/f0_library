@@ -15,6 +15,7 @@
 // Purpose: Detects modification of TamperProtection registry value to disable anti-tampering
 // False Positives: Legitimate enterprise management tools, Microsoft Endpoint Configuration Manager
 // Threshold: Any occurrence should be investigated immediately
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceRegistryEvents
@@ -30,18 +31,10 @@ DeviceRegistryEvents
     ThreatType = "Defense Evasion - Tamper Protection Disabled",
     MitreAttack = "T1562.001",
     TestID = "ecd2514c-512a-4251-a6f4-eb3aa834d401"
-| project
-    TimeGenerated,
-    DeviceName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    RegistryKey,
-    RegistryValueName,
-    RegistryValueData,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, RegistryKey, RegistryValueName,
+    RegistryValueData, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -53,6 +46,7 @@ DeviceRegistryEvents
 // Purpose: Detects creation of DisableAntiSpyware policy to disable Windows Defender
 // False Positives: GPO deployments in environments using third-party AV, MDM policies
 // Threshold: Any occurrence warrants immediate investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceRegistryEvents
@@ -65,18 +59,10 @@ DeviceRegistryEvents
     ThreatType = "Defense Evasion - Windows Defender Disabled",
     MitreAttack = "T1562.001",
     TestID = "ecd2514c-512a-4251-a6f4-eb3aa834d401"
-| project
-    TimeGenerated,
-    DeviceName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    RegistryKey,
-    RegistryValueName,
-    RegistryValueData,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, RegistryKey, RegistryValueName,
+    RegistryValueData, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -88,6 +74,7 @@ DeviceRegistryEvents
 // Purpose: Detects disabling of Real-Time Protection components via registry
 // False Positives: Performance troubleshooting, legitimate administrative actions
 // Threshold: Multiple RTP components disabled within short timeframe is highly suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceRegistryEvents
@@ -106,18 +93,10 @@ DeviceRegistryEvents
     MitreAttack = "T1562.001",
     TestID = "ecd2514c-512a-4251-a6f4-eb3aa834d401",
     DisabledComponent = RegistryValueName
-| project
-    TimeGenerated,
-    DeviceName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    RegistryKey,
-    DisabledComponent,
-    RegistryValueData,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, RegistryKey, DisabledComponent,
+    RegistryValueData, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -129,6 +108,7 @@ DeviceRegistryEvents
 // Purpose: Detects PowerShell execution with bypass flag targeting Defender-related scripts
 // False Positives: Administrative scripts, legitimate automation tools
 // Threshold: Any script referencing Defender with bypass flag is suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -150,17 +130,9 @@ DeviceProcessEvents
     ThreatType = "Defense Evasion - PowerShell Bypass with Defender Target",
     MitreAttack = "T1562.001",
     TestID = "ecd2514c-512a-4251-a6f4-eb3aa834d401"
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -172,6 +144,7 @@ DeviceProcessEvents
 // Purpose: Detects PowerShell script creation with Defender-disabling naming patterns
 // False Positives: Legitimate security testing (verify with security team)
 // Threshold: Scripts with Defender/CyberEye patterns should be investigated
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -188,19 +161,10 @@ DeviceFileEvents
     ThreatType = "Suspicious Defender-Targeting Script",
     MitreAttack = "T1562.001",
     TestID = "ecd2514c-512a-4251-a6f4-eb3aa834d401"
-| project
-    TimeGenerated,
-    DeviceName,
-    ActionType,
-    FileName,
-    FolderPath,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    SHA256,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName, SHA256,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    SHA1
 
 
 // ============================================================
@@ -212,6 +176,7 @@ DeviceFileEvents
 // Purpose: Correlates multiple indicators of Defender disabling within short timeframe
 // False Positives: Very low - this pattern is highly indicative of malicious activity
 // Threshold: 3+ registry modifications to Defender keys within 10 minutes is critical
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let timeframe = 24h;
@@ -230,7 +195,7 @@ DeviceRegistryEvents
     "DisableScanOnRealtimeEnable",
     "DisableRealtimeMonitoring"
 )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     ModificationCount = count(),
     ModifiedValues = make_set(RegistryValueName),
     FirstSeen = min(TimeGenerated),
@@ -244,17 +209,9 @@ DeviceRegistryEvents
     MitreAttack = "T1562.001",
     TestID = "ecd2514c-512a-4251-a6f4-eb3aa834d401",
     AttackDuration = LastSeen - FirstSeen
-| project
-    DeviceName,
-    ModificationCount,
-    ModifiedValues,
-    ProcessesInvolved,
-    FirstSeen,
-    LastSeen,
-    AttackDuration,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ModificationCount, ModifiedValues,
+    ProcessesInvolved, FirstSeen, LastSeen, AttackDuration, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -266,6 +223,7 @@ DeviceRegistryEvents
 // Purpose: Detects service query reconnaissance after Defender registry tampering
 // False Positives: Legitimate administration, monitoring tools
 // Threshold: Service query within 10 minutes of registry modification is suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let registry_events = DeviceRegistryEvents
@@ -275,7 +233,8 @@ let registry_events = DeviceRegistryEvents
     @"SOFTWARE\Policies\Microsoft\Windows Defender"
 )
 | where RegistryValueName has_any ("Disable", "TamperProtection")
-| project DeviceName, RegistryModTime = TimeGenerated;
+| project DeviceName, RegistryModTime = TimeGenerated, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
@@ -288,15 +247,10 @@ DeviceProcessEvents
     ThreatType = "Defense Evasion - Post-Tampering Service Reconnaissance",
     MitreAttack = "T1562.001",
     TestID = "ecd2514c-512a-4251-a6f4-eb3aa834d401"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    RegistryModTime,
-    TimeSinceModification = TimeGenerated - RegistryModTime,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, RegistryModTime,
+    TimeSinceModification = TimeGenerated - RegistryModTime, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -308,6 +262,7 @@ DeviceProcessEvents
 // Purpose: Detects PowerShell commands accessing Defender registry paths
 // False Positives: Administrative scripts, security tools
 // Threshold: Set-ItemProperty to Defender paths is highly suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -328,16 +283,9 @@ DeviceProcessEvents
     ThreatType = "Defense Evasion - PowerShell Registry Manipulation",
     MitreAttack = "T1562.001",
     TestID = "ecd2514c-512a-4251-a6f4-eb3aa834d401"
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -349,6 +297,7 @@ DeviceProcessEvents
 // Purpose: Detects CyberEye RAT specific script execution patterns
 // False Positives: F0RT1KA authorized testing only
 // Threshold: Any match is critical
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -364,18 +313,9 @@ DeviceProcessEvents
     ThreatType = "CyberEye RAT - Defender Disable Script",
     MitreAttack = "T1562.001",
     TestID = "ecd2514c-512a-4251-a6f4-eb3aa834d401"
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    ProcessCommandLine,
-    FolderPath,
-    InitiatingProcessFileName,
-    InitiatingProcessAccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    FolderPath, InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================
@@ -387,6 +327,7 @@ DeviceProcessEvents
 // Purpose: Proactive hunting for any Windows Defender protection state changes
 // False Positives: Legitimate administrative changes, GPO updates
 // Threshold: Use for proactive threat hunting, not alerting
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceRegistryEvents
@@ -396,7 +337,7 @@ DeviceRegistryEvents
     @"SOFTWARE\Policies\Microsoft\Windows Defender"
 )
 | where ActionType == "RegistryValueSet"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     EventCount = count(),
     UniqueDevices = dcount(DeviceName),
     ValuesModified = make_set(RegistryValueName),
@@ -408,13 +349,7 @@ DeviceRegistryEvents
     ThreatType = "Hunting - Elevated Defender Registry Activity",
     MitreAttack = "T1562.001",
     TestID = "ecd2514c-512a-4251-a6f4-eb3aa834d401"
-| project
-    TimeGenerated,
-    EventCount,
-    UniqueDevices,
-    ValuesModified,
-    ProcessesInvolved,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, EventCount, UniqueDevices, ValuesModified,
+    ProcessesInvolved, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | order by EventCount desc

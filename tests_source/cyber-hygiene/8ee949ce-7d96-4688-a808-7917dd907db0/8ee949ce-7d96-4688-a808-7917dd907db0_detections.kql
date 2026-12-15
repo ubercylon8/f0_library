@@ -16,6 +16,7 @@
 // False Positives: Authorized Sophos administration, troubleshooting, and print-role changes.
 // Tune by approved administrator, management host, and change window; do not exclude queries.
 // Threshold: Alert on each event; correlate with unauthorized change activity.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | extend Command = tolower(ProcessCommandLine)
@@ -33,8 +34,9 @@ DeviceProcessEvents
     ThreatType = "SecurityServiceTampering",
     MitreAttack = "T1562.001; T1569.002",
     TestID = "8ee949ce-7d96-4688-a808-7917dd907db0"
-| project TimeGenerated, DeviceName, FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    TestID, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 // ============================================================
 // Detection: LSASS and Virtualization-Based Credential Protection Disabled
@@ -46,6 +48,7 @@ DeviceProcessEvents
 // False Positives: Hardening rollback, operating-system deployment, or compatibility repair.
 // Tune with approved management processes and change windows, not broad registry-key exclusions.
 // Threshold: Alert on each event.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | extend ValueName = tostring(RegistryValueName), ValueData = tostring(RegistryValueData)
@@ -60,9 +63,10 @@ DeviceRegistryEvents
     ThreatType = "CredentialProtectionTampering",
     MitreAttack = "T1003.001; T1562.001",
     TestID = "8ee949ce-7d96-4688-a808-7917dd907db0"
-| project TimeGenerated, DeviceName, RegistryKey, RegistryValueName, RegistryValueData,
-    ActionType, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
+    RegistryValueData, ActionType, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    Severity, ThreatType, MitreAttack, TestID, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // ============================================================
 // Detection: PowerShell Logging or Constrained-Language Policy Disabled
@@ -75,6 +79,7 @@ DeviceRegistryEvents
 // Tune by approved deployment tooling; investigate the new value when deletion is not present.
 // Threshold: Alert on each event. Zero-value coverage is conservative; other nonzero lockdown
 // changes require supplemental policy-diff monitoring.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | extend ValueName = tostring(RegistryValueName), ValueData = tostring(RegistryValueData)
@@ -89,9 +94,10 @@ DeviceRegistryEvents
     ThreatType = "PowerShellSecurityPolicyTampering",
     MitreAttack = "T1059.001; T1562.006",
     TestID = "8ee949ce-7d96-4688-a808-7917dd907db0"
-| project TimeGenerated, DeviceName, RegistryKey, RegistryValueName, RegistryValueData,
-    ActionType, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
+    RegistryValueData, ActionType, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    Severity, ThreatType, MitreAttack, TestID, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // ============================================================
 // Detection: Windows Audit Policy Disablement
@@ -104,6 +110,7 @@ DeviceRegistryEvents
 // False Positives: Authorized audit-policy administration and security baseline deployment.
 // Tune by approved administrator and management host; read-only auditpol /get is not matched.
 // Threshold: Alert on each event.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "auditpol.exe"
@@ -114,8 +121,9 @@ DeviceProcessEvents
     ThreatType = "AuditPolicyTampering",
     MitreAttack = "T1562.002",
     TestID = "8ee949ce-7d96-4688-a808-7917dd907db0"
-| project TimeGenerated, DeviceName, FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    TestID, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 // ============================================================
 // Detection: SMB Security Controls Weakened
@@ -128,6 +136,7 @@ DeviceProcessEvents
 // False Positives: Legacy compatibility changes and authorized server configuration.
 // Tune with documented exceptions; do not whitelist all LanmanServer or LanmanWorkstation events.
 // Threshold: Alert on each event.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | extend ValueName = tostring(RegistryValueName), ValueData = tostring(RegistryValueData)
@@ -146,9 +155,10 @@ DeviceRegistryEvents
     ThreatType = "SMBSecurityDowngrade",
     MitreAttack = "T1021.002; T1562.001",
     TestID = "8ee949ce-7d96-4688-a808-7917dd907db0"
-| project TimeGenerated, DeviceName, RegistryKey, RegistryValueName, RegistryValueData,
-    ActionType, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
+    RegistryValueData, ActionType, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    Severity, ThreatType, MitreAttack, TestID, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // ============================================================
 // Detection: Name-Resolution, WPAD, or IPv6 Tunnel Protections Weakened
@@ -162,6 +172,7 @@ DeviceRegistryEvents
 // Tune by management process and network-change window. DisabledComponents coverage is limited
 // to zero/delete; other bitmask changes require policy-diff evaluation.
 // Threshold: Alert on each event on workstations; review approved server exceptions.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | extend ValueName = tostring(RegistryValueName), ValueData = tostring(RegistryValueData)
@@ -178,9 +189,10 @@ DeviceRegistryEvents
     ThreatType = "NetworkProtectionDowngrade",
     MitreAttack = "T1557.001; T1572; T1562.001",
     TestID = "8ee949ce-7d96-4688-a808-7917dd907db0"
-| project TimeGenerated, DeviceName, RegistryKey, RegistryValueName, RegistryValueData,
-    ActionType, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
+    RegistryValueData, ActionType, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    Severity, ThreatType, MitreAttack, TestID, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // ============================================================
 // Detection: Account Policy Weakening or Privileged Account Manipulation
@@ -193,6 +205,7 @@ DeviceRegistryEvents
 // False Positives: Help-desk provisioning, approved local administration, and policy changes.
 // Tune by approved administrator and provisioning host; review numeric values against baseline.
 // Threshold: Alert on each local Administrators addition; aggregate other changes per device.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | extend Command = tolower(ProcessCommandLine)
@@ -208,8 +221,9 @@ DeviceProcessEvents
     ThreatType = "AccountPolicyOrPrivilegeTampering",
     MitreAttack = "T1110; T1136; T1098; T1078",
     TestID = "8ee949ce-7d96-4688-a808-7917dd907db0"
-| project TimeGenerated, DeviceName, FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessAccountName, Severity, ThreatType, MitreAttack,
+    TestID, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 // ============================================================
 // Detection: Correlated Multi-Control Registry Tampering
@@ -224,6 +238,7 @@ DeviceProcessEvents
 // Tune by approved deployment process and change window. Inspect values: this correlation uses
 // modification scope, not proof that every resulting value is noncompliant.
 // Threshold: At least two distinct control families per device per 15 minutes.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | where ActionType in ("RegistryValueSet", "RegistryValueDeleted", "RegistryKeyDeleted")
@@ -237,7 +252,8 @@ DeviceRegistryEvents
     ValueName in ("RestrictDriverInstallationToAdministrators", "NoWarningNoElevationOnInstall", "UpdatePromptSettings"), "PrintSecurity",
     "")
 | where isnotempty(TamperClass)
-| summarize TamperClasses = make_set(TamperClass),
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    TamperClasses = make_set(TamperClass),
     ModifiedValues = make_set(strcat(RegistryKey, "\\", ValueName)),
     Processes = make_set(InitiatingProcessFileName)
     by DeviceName, bin(TimeGenerated, 15m)
@@ -247,5 +263,6 @@ DeviceRegistryEvents
     ThreatType = "CorrelatedSecurityControlTampering",
     MitreAttack = "T1562.001; T1003.001; T1059.001; T1021.002; T1557.001; T1572; T1078.003; T1547.012",
     TestID = "8ee949ce-7d96-4688-a808-7917dd907db0"
-| project TimeGenerated, DeviceName, TamperClasses, ModifiedValues, Processes,
-    Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, TamperClasses, ModifiedValues, Processes,
+    Severity, ThreatType, MitreAttack, TestID, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName

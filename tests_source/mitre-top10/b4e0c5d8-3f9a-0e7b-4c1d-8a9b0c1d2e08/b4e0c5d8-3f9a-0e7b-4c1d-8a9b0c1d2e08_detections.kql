@@ -22,13 +22,14 @@
 // False Positives: Legitimate bulk file converters or backup software.
 //                  Tune by excluding known backup process image paths.
 // Threshold: 10+ file renames with extension change in under 60 seconds.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where ActionType in ("FileRenamed")
 | where TimeGenerated > ago(5m)
 | where PreviousFileName has_any (".docx", ".xlsx", ".pdf", ".csv", ".txt", ".doc", ".xls", ".pptx", ".odt", ".xml", ".jpg", ".png", ".bmp", ".mp4", ".avi", ".zip", ".tar")
 | where FileName !has_any (".docx", ".xlsx", ".pdf", ".csv", ".txt", ".doc", ".xls", ".pptx", ".odt", ".xml", ".jpg", ".png", ".bmp", ".mp4", ".avi", ".zip", ".tar")
-| summarize
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FilesRenamed = count(),
     DistinctOriginalExtensions = dcount(tostring(split(PreviousFileName, ".")[-1])),
     NewExtensions = make_set(tostring(split(FileName, ".")[-1])),
@@ -45,19 +46,11 @@ DeviceFileEvents
     MitreAttack = "T1486",
     TestID = "b4e0c5d8-3f9a-0e7b-4c1d-8a9b0c1d2e08"
 | where Duration <= 120
-| project
-    TimeGenerated = FirstSeen,
-    DeviceName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    FilesRenamed,
-    DistinctOriginalExtensions,
-    NewExtensions,
-    Duration,
-    SampleFiles,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstSeen,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, FilesRenamed,
+    DistinctOriginalExtensions, NewExtensions, Duration, SampleFiles, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath,
+    SHA1
 
 
 // ============================================================
@@ -70,6 +63,7 @@ DeviceFileEvents
 // False Positives: Legitimate README files created by software installers
 //                  in program directories. This rule scopes to user data paths.
 // Threshold: Single occurrence is sufficient; ransom note creation is high signal.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where ActionType == "FileCreated"
@@ -89,17 +83,9 @@ DeviceFileEvents
     ThreatType = "Ransomware-RansomNoteCreation",
     MitreAttack = "T1491.001",
     TestID = "b4e0c5d8-3f9a-0e7b-4c1d-8a9b0c1d2e08"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    FolderPath,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================
@@ -112,18 +98,23 @@ DeviceFileEvents
 //          dramatically increase confidence and reduce false positives.
 // False Positives: Extremely unlikely. Flag for immediate investigation.
 // Threshold: At least 5 file renames + ransom note creation within 5 minutes.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let RansomNoteEvents = DeviceFileEvents
     | where TimeGenerated > ago(15m)
     | where ActionType == "FileCreated"
     | where FileName matches regex @"(?i)(README|DECRYPT|HOW_TO|HELP_DECRYPT|RESTORE|RECOVERY|YOUR_FILES|HOW_RECOVER|RANSOM|ATTENTION|IMPORTANT|FILES_ENCRYPTED)[^\\]*\.(txt|html|hta|htm|url)"
-    | project DeviceId, NoteTime = TimeGenerated, NoteFile = FileName, NotePID = InitiatingProcessId, NoteProcess = InitiatingProcessFileName;
+    | project DeviceId, NoteTime = TimeGenerated, NoteFile = FileName,
+        NotePID = InitiatingProcessId, NoteProcess = InitiatingProcessFileName, Timestamp, ReportId,
+        DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 let RenameEvents = DeviceFileEvents
     | where TimeGenerated > ago(15m)
     | where ActionType == "FileRenamed"
     | where PreviousFileName has_any (".docx", ".xlsx", ".pdf", ".csv", ".txt", ".doc", ".xls", ".pptx", ".odt", ".xml")
     | where FileName !has_any (".docx", ".xlsx", ".pdf", ".csv", ".txt", ".doc", ".xls", ".pptx", ".odt", ".xml")
-    | summarize RenameCount = count(), RenameProcessId = any(InitiatingProcessId), RenameProcess = any(InitiatingProcessFileName), FirstRename = min(TimeGenerated)
+    | summarize arg_max(Timestamp, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+        RenameCount = count(), RenameProcessId = any(InitiatingProcessId), RenameProcess = any(InitiatingProcessFileName), FirstRename = min(TimeGenerated)
         by DeviceId, DeviceName;
 RenameEvents
 | where RenameCount >= 5
@@ -134,16 +125,10 @@ RenameEvents
     ThreatType = "Ransomware-MultiIndicatorCorrelation",
     MitreAttack = "T1486, T1491.001",
     TestID = "b4e0c5d8-3f9a-0e7b-4c1d-8a9b0c1d2e08"
-| project
-    TimeGenerated = FirstRename,
-    DeviceName,
-    RenameProcess,
-    RenameCount,
-    NoteFile,
-    NoteProcess,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstRename, RenameProcess,
+    RenameCount, NoteFile, NoteProcess, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -157,6 +142,7 @@ RenameEvents
 // False Positives: Many legitimate applications use crypto APIs (browsers, password
 //                  managers, developer tools). Requires contextual tuning.
 // Threshold: Combine with file rename activity for higher confidence.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceEvents
 | where ActionType == "ProcessPrimaryTokenModified" or ActionType == "OtherAlertRelatedActivity"
@@ -169,16 +155,9 @@ DeviceEvents
         "outlook.exe", "winword.exe", "excel.exe", "powerpnt.exe",
         "msiexec.exe", "setup.exe", "installer.exe"
     )
-    | project
-        TimeGenerated,
-        DeviceId,
-        DeviceName,
-        InitiatingProcessFileName,
-        InitiatingProcessId,
-        InitiatingProcessCommandLine,
-        InitiatingProcessFolderPath,
-        CryptoDLL = FileName
-)
+    | project TimeGenerated, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessId,
+        InitiatingProcessCommandLine, InitiatingProcessFolderPath, CryptoDLL = FileName, Timestamp,
+        ReportId, InitiatingProcessParentFileName)
 | join kind=inner (
     DeviceFileEvents
     | where TimeGenerated > ago(5m)
@@ -192,16 +171,9 @@ DeviceEvents
     ThreatType = "Ransomware-CryptographicKeyGenerationWithFileOps",
     MitreAttack = "T1486",
     TestID = "b4e0c5d8-3f9a-0e7b-4c1d-8a9b0c1d2e08"
-| project
-    TimeGenerated,
-    DeviceName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessFolderPath,
-    RenameCount,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessFolderPath, RenameCount, Severity, ThreatType,
+    MitreAttack, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -215,13 +187,14 @@ DeviceEvents
 // False Positives: Development directories, software extraction folders.
 //                  Tune by excluding known developer and temp paths.
 // Threshold: 30%+ files with non-standard extensions in a single directory.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where FolderPath has @"C:\Users\"
 | where FolderPath !has @"\AppData\"
 | where FolderPath !has @"\Program Files"
-| summarize
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, SHA1),
     TotalFiles = count(),
     StandardExtFiles = countif(FileName has_any (".docx", ".xlsx", ".pdf", ".csv", ".txt", ".doc", ".xls", ".pptx", ".jpg", ".png", ".mp4", ".zip")),
     UnknownExtFiles = countif(FileName !has_any (".docx", ".xlsx", ".pdf", ".csv", ".txt", ".doc", ".xls", ".pptx", ".jpg", ".png", ".mp4", ".zip", ".exe", ".dll", ".sys", ".ini", ".log", ".xml", ".json", ".html", ".htm", ".url", ".lnk"))
@@ -234,16 +207,9 @@ DeviceFileEvents
     ThreatType = "Ransomware-AnomalousExtensionDistribution",
     MitreAttack = "T1486",
     TestID = "b4e0c5d8-3f9a-0e7b-4c1d-8a9b0c1d2e08"
-| project
-    TimeGenerated = now(),
-    DeviceName,
-    FolderPath,
-    TotalFiles,
-    UnknownExtFiles,
-    UnknownExtRatio,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = now(), FolderPath, TotalFiles,
+    UnknownExtFiles, UnknownExtRatio, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, SHA1
 
 
 // ============================================================
@@ -257,6 +223,7 @@ DeviceFileEvents
 // False Positives: Some backup software and sysadmin tools legitimately manage
 //                  VSS. Correlate with other ransomware indicators.
 // Threshold: Single occurrence from interactive or script process is high signal.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where ActionType == "ProcessCreated"
@@ -272,17 +239,9 @@ DeviceProcessEvents
     ThreatType = "Ransomware-ShadowCopyDeletion",
     MitreAttack = "T1490",
     TestID = "b4e0c5d8-3f9a-0e7b-4c1d-8a9b0c1d2e08"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -296,6 +255,7 @@ DeviceProcessEvents
 // False Positives: Security awareness training materials, legal contracts.
 //                  Extremely low FP rate due to combination of location + content.
 // Threshold: Single occurrence warrants investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where ActionType in ("FileCreated", "FileModified")
@@ -319,18 +279,10 @@ DeviceFileEvents
     ThreatType = "Ransomware-RansomNoteFilename",
     MitreAttack = "T1491.001",
     TestID = "b4e0c5d8-3f9a-0e7b-4c1d-8a9b0c1d2e08"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    FolderPath,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessAccountName,
-    FileSize,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName, FileSize,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    SHA1
 
 
 // ============================================================
@@ -345,6 +297,7 @@ DeviceFileEvents
 // False Positives: Antivirus scans, backup clients, indexing services.
 //                  Exclude known backup/AV product processes.
 // Threshold: 50+ unique file reads across 3+ directories within 30 seconds.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(5m)
@@ -356,7 +309,7 @@ DeviceFileEvents
     "SearchIndexer.exe", "MsMpEng.exe", "SenseCE.exe", "svchost.exe",
     "OneDrive.exe", "backup.exe", "BackupService.exe", "veeam.exe"
 )
-| summarize
+| summarize arg_max(Timestamp, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FilesRead = count(),
     DistinctDirectories = dcount(FolderPath),
     DistinctExtensions = dcount(tostring(split(FileName, ".")[-1])),
@@ -372,15 +325,7 @@ DeviceFileEvents
     MitreAttack = "T1486",
     TestID = "b4e0c5d8-3f9a-0e7b-4c1d-8a9b0c1d2e08"
 | where Duration <= 60
-| project
-    TimeGenerated = FirstAccess,
-    DeviceName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    FilesRead,
-    DistinctDirectories,
-    DistinctExtensions,
-    Duration,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstAccess,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, FilesRead, DistinctDirectories,
+    DistinctExtensions, Duration, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1

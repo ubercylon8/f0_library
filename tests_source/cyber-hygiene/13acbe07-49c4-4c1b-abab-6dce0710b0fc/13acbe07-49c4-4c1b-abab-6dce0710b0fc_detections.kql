@@ -14,6 +14,7 @@
 // False Positives: Authorized maintenance, upgrades, and incident-response actions.
 // Tuning: Allow approved administrators and maintenance windows, not broad tool names.
 // Threshold: Investigate every occurrence outside an approved change window.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where Timestamp > ago(24h)
@@ -23,8 +24,9 @@ DeviceProcessEvents
     Severity = "High",
     ThreatType = "SentinelOne defense-evasion command",
     MitreAttack = "T1562.001"
-| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 // ============================================================
 // Detection: SentinelOne Agent Service Stopped or Reconfigured
@@ -78,6 +80,7 @@ WindowsEvent
 // False Positives: SentinelOne upgrades, repair operations, and authorized removal.
 // Tuning: Review the initiating process and signer; suppress only verified updater activity.
 // Threshold: Investigate every non-updater modification, deletion, or rename.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where Timestamp > ago(24h)
@@ -88,9 +91,9 @@ DeviceFileEvents
     Severity = "High",
     ThreatType = "SentinelOne installation tampering",
     MitreAttack = "T1562.001"
-| project Timestamp, DeviceName, ActionType, FileName, FolderPath,
-    InitiatingProcessAccountName, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, FileName, FolderPath,
+    InitiatingProcessAccountName, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // Detection: SentinelOne Service Registry Configuration Changed
@@ -101,6 +104,7 @@ DeviceFileEvents
 // False Positives: Installation, upgrade, repair, and authorized endpoint reconfiguration.
 // Tuning: Verify the initiating process against a signed SentinelOne installer or updater.
 // Threshold: Investigate every change to Start, ImagePath, FailureActions, or ObjectName.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | where Timestamp > ago(24h)
@@ -112,9 +116,10 @@ DeviceRegistryEvents
     Severity = "High",
     ThreatType = "SentinelOne service configuration tampering",
     MitreAttack = "T1562.001"
-| project Timestamp, DeviceName, ActionType, RegistryKey, RegistryValueName, RegistryValueData,
-    InitiatingProcessAccountName, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, RegistryKey, RegistryValueName,
+    RegistryValueData, InitiatingProcessAccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 // ============================================================
 // Detection: Correlated SentinelOne Command and Persistent Tampering
@@ -125,12 +130,15 @@ DeviceRegistryEvents
 // False Positives: Authorized removal or upgrade can produce the same sequence.
 // Tuning: Use change windows as exceptions only after validating administrator and installer.
 // Threshold: Two distinct evidence categories on one device within 10 minutes.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let TamperCommands = DeviceProcessEvents
     | where Timestamp > ago(24h)
     | where ProcessCommandLine has "SentinelAgent"
     | where ProcessCommandLine has_any ("stop", "delete", "disabled", "kill", "taskkill", "terminate", "uninstall")
-    | project Timestamp, DeviceName, Evidence = "Tampering command", Details = ProcessCommandLine;
+    | project Timestamp, DeviceName, Evidence = "Tampering command", Details = ProcessCommandLine,
+        DeviceId, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 let AgentChanges = union
     (DeviceFileEvents
         | where Timestamp > ago(24h)
@@ -138,7 +146,8 @@ let AgentChanges = union
         | where FolderPath startswith @"C:\Program Files\SentinelOne\Sentinel Agent\"
         | where FileName endswith ".exe" or FileName endswith ".dll" or FileName endswith ".sys"
         | project Timestamp, DeviceName, Evidence = "Installation file change",
-            Details = strcat(ActionType, ": ", FolderPath)),
+            Details = strcat(ActionType, ": ", FolderPath), DeviceId, ReportId,
+            InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     (DeviceRegistryEvents
         | where Timestamp > ago(24h)
         | where ActionType in ("RegistryValueSet", "RegistryValueDeleted", "RegistryKeyDeleted")
@@ -146,9 +155,12 @@ let AgentChanges = union
         | where ActionType == "RegistryKeyDeleted"
             or RegistryValueName in ("Start", "ImagePath", "FailureActions", "ObjectName")
         | project Timestamp, DeviceName, Evidence = "Service registry change",
-            Details = strcat(ActionType, ": ", RegistryKey, "\\", RegistryValueName));
+            Details = strcat(ActionType, ": ", RegistryKey, "\\", RegistryValueName), DeviceId,
+            ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+            InitiatingProcessParentFileName);
 union TamperCommands, AgentChanges
-| summarize EvidenceTypes = make_set(Evidence), EventCount = count(),
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    EvidenceTypes = make_set(Evidence), EventCount = count(),
     FirstSeen = min(Timestamp), LastSeen = max(Timestamp), Examples = make_set(Details, 5)
     by DeviceName, TimeWindow = bin(Timestamp, 10m)
 | where array_length(EvidenceTypes) >= 2
@@ -156,5 +168,6 @@ union TamperCommands, AgentChanges
     Severity = "Critical",
     ThreatType = "Correlated SentinelOne defense evasion",
     MitreAttack = "T1562.001"
-| project TimeWindow, DeviceName, EvidenceTypes, EventCount, FirstSeen, LastSeen,
-    Examples, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeWindow, EvidenceTypes, EventCount,
+    FirstSeen, LastSeen, Examples, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName

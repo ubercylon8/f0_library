@@ -22,6 +22,7 @@
 //                  Filter by parent process (e.g., exclude
 //                  svchost.exe, services.exe) and known admin hosts.
 // Threshold: 3+ distinct security service queries within 60 seconds
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let SecurityServiceNames = dynamic(["WinDefend", "wscsvc", "VSS", "wbengine", "MsMpSvc",
@@ -32,7 +33,7 @@ DeviceProcessEvents
 | where ProcessCommandLine has "query"
 | extend QueriedService = extract(@"sc\s+query\s+(\S+)", 1, ProcessCommandLine)
 | where QueriedService in~ (SecurityServiceNames)
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     QueryCount = count(),
     QueriedServices = make_set(QueriedService),
     FirstSeen = min(TimeGenerated),
@@ -46,8 +47,9 @@ DeviceProcessEvents
     ThreatType = "SecurityServiceEnumeration",
     MitreAttack = "T1489,T1562.001",
     TestID = "d6a2e7f0-5b1c-2a9d-6e3f-0c1d2e3f4a10"
-| project TimeGenerated, DeviceName, ParentProcess, QueryCount, QueriedServices,
-    FirstSeen, LastSeen, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ParentProcess, QueryCount, QueriedServices,
+    FirstSeen, LastSeen, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -62,6 +64,7 @@ DeviceProcessEvents
 //                  Tune by excluding known maintenance windows
 //                  and service accounts.
 // Threshold: Any single occurrence is high-confidence alert.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let HighValueServices = dynamic([
@@ -80,8 +83,10 @@ DeviceProcessEvents
     ThreatType = "SecurityServiceStop",
     MitreAttack = "T1489",
     TestID = "d6a2e7f0-5b1c-2a9d-6e3f-0c1d2e3f4a10"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    ProcessCommandLine, TargetService, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, TargetService, AccountName, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 
 // ============================================================
@@ -96,13 +101,14 @@ DeviceProcessEvents
 // False Positives: Automated update scripts, deployment automation.
 //                  Baseline expected sc.exe frequency per host.
 // Threshold: 5+ stop/disable operations within 120 seconds
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
 | where TimeGenerated > ago(1d)
 | where FileName in~ ("sc.exe", "net.exe", "net1.exe")
 | where ProcessCommandLine matches regex @"(?i)(stop|config.*disabled|pause)"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     StopCount = count(),
     Commands = make_set(ProcessCommandLine, 20),
     FirstSeen = min(TimeGenerated),
@@ -115,8 +121,9 @@ DeviceProcessEvents
     ThreatType = "BulkServiceStop",
     MitreAttack = "T1489",
     TestID = "d6a2e7f0-5b1c-2a9d-6e3f-0c1d2e3f4a10"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName, StopCount,
-    TimeSpanSec, Commands, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, StopCount,
+    TimeSpanSec, Commands, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -132,6 +139,7 @@ DeviceProcessEvents
 //                  tests. Tune by excluding known installer parent
 //                  process names (msiexec.exe, setup.exe).
 // Threshold: Create + stop/delete within 60 seconds
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let ServiceCreate = DeviceProcessEvents
@@ -140,7 +148,8 @@ let ServiceCreate = DeviceProcessEvents
 | where ProcessCommandLine has "create"
 | project CreateTime = TimeGenerated, DeviceName, InitiatingProcessId,
     CreatedService = extract(@"create\s+(\S+)", 1, ProcessCommandLine),
-    CreateCmd = ProcessCommandLine;
+    CreateCmd = ProcessCommandLine, Timestamp, DeviceId, ReportId, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 let ServiceStop = DeviceProcessEvents
 | where TimeGenerated > ago(1d)
@@ -148,7 +157,8 @@ let ServiceStop = DeviceProcessEvents
 | where ProcessCommandLine matches regex @"(?i)(stop|delete)"
 | project StopTime = TimeGenerated, DeviceName, InitiatingProcessId,
     StoppedService = extract(@"(?:stop|delete)\s+(\S+)", 1, ProcessCommandLine),
-    StopCmd = ProcessCommandLine;
+    StopCmd = ProcessCommandLine, Timestamp, DeviceId, ReportId, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 ServiceCreate
 | join kind=inner ServiceStop on DeviceName, InitiatingProcessId
@@ -160,8 +170,9 @@ ServiceCreate
     ThreatType = "TransientServiceLifecycle",
     MitreAttack = "T1489",
     TestID = "d6a2e7f0-5b1c-2a9d-6e3f-0c1d2e3f4a10"
-| project CreateTime, DeviceName, CreatedService, CreateCmd, StopCmd, LifetimeSec,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, CreateTime, CreatedService, CreateCmd, StopCmd,
+    LifetimeSec, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -175,6 +186,7 @@ ServiceCreate
 // False Positives: Help desk scripts, IT automation.
 //                  Exclude well-known management platforms.
 // Threshold: Any match against known security process list is alert.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let SecurityProcesses = dynamic([
@@ -198,8 +210,9 @@ DeviceProcessEvents
     ThreatType = "SecurityProcessTermination",
     MitreAttack = "T1562.001",
     TestID = "d6a2e7f0-5b1c-2a9d-6e3f-0c1d2e3f4a10"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName, ProcessCommandLine,
-    TargetProcess, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, ProcessCommandLine,
+    TargetProcess, AccountName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -215,6 +228,7 @@ DeviceProcessEvents
 //                  Tune by excluding known red team hosts and
 //                  authorized scanner IP ranges.
 // Threshold: Any NetExec --services invocation is alert-worthy.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -226,8 +240,9 @@ DeviceProcessEvents
     ThreatType = "OffensiveToolServiceEnumeration",
     MitreAttack = "T1489,T1021.002",
     TestID = "d6a2e7f0-5b1c-2a9d-6e3f-0c1d2e3f4a10"
-| project TimeGenerated, DeviceName, FolderPath, ProcessCommandLine,
-    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FolderPath, ProcessCommandLine,
+    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, SHA1
 
 
 // ============================================================
@@ -241,6 +256,7 @@ DeviceProcessEvents
 // False Positives: Backup software, disk management utilities.
 //                  Validate against known backup solution processes.
 // Threshold: Any stop or delete of VSS/wbengine from non-system process.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -251,8 +267,9 @@ DeviceProcessEvents
     ThreatType = "BackupServiceTampering",
     MitreAttack = "T1490,T1489",
     TestID = "d6a2e7f0-5b1c-2a9d-6e3f-0c1d2e3f4a10"
-| project TimeGenerated, DeviceName, FileName, ProcessCommandLine,
-    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -266,6 +283,7 @@ DeviceProcessEvents
 //          window. Covers the full attacker workflow.
 // False Positives: Extremely rare in production. Investigate all hits.
 // Threshold: Recon + control from same initiating process within 10 min.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let Recon = DeviceProcessEvents
@@ -281,12 +299,13 @@ let Control = DeviceProcessEvents
 | where FileName in~ ("sc.exe", "net.exe", "net1.exe", "taskkill.exe")
 | where ProcessCommandLine matches regex @"(?i)(stop|delete|config.*disabled|/f\s+/im)"
 | project ControlTime = TimeGenerated, DeviceName, InitiatingProcessId,
-    ControlCmd = ProcessCommandLine;
+    ControlCmd = ProcessCommandLine, Timestamp, DeviceId, ReportId, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 Recon
 | join kind=inner Control on DeviceName, InitiatingProcessId
 | where ControlTime between (ReconTime .. (ReconTime + 10m))
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     ReconCmds = make_set(ReconCmd, 10),
     ControlCmds = make_set(ControlCmd, 10),
     FirstRecon = min(ReconTime),
@@ -298,5 +317,6 @@ Recon
     ThreatType = "ServiceReconToControl",
     MitreAttack = "T1489,T1562.001",
     TestID = "d6a2e7f0-5b1c-2a9d-6e3f-0c1d2e3f4a10"
-| project FirstRecon, DeviceName, InitiatingProcessFileName, ReconCmds, ControlCmds,
-    MinutesFromReconToControl, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FirstRecon, InitiatingProcessFileName,
+    ReconCmds, ControlCmds, MinutesFromReconToControl, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName

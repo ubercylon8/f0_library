@@ -15,6 +15,7 @@
 // MITRE ATT&CK: T1046, T1018, T1489, T1529
 // False Positives: Legitimate ESXi administration by authorized VMware admins
 // Threshold: >2 management commands within 1 hour from same account
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -25,9 +26,10 @@ DeviceProcessEvents
         "hostsvc/enable_ssh", "hostsvc/disable_ssh",
         "vmdumper -l", "vm process list"
     )
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName, FolderPath
-| summarize
+| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, FolderPath, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     CommandCount = count(),
     Commands = make_set(ProcessCommandLine),
     UniqueCommands = dcount(ProcessCommandLine),
@@ -40,8 +42,9 @@ DeviceProcessEvents
     ThreatType = "Hypervisor Management Abuse",
     MitreAttack = "T1046,T1489",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated = FirstCommand, DeviceName, AccountName,
-    CommandCount, UniqueCommands, Commands, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstCommand, AccountName,
+    CommandCount, UniqueCommands, Commands, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -51,13 +54,14 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1489, T1529
 // False Positives: Planned maintenance windows with bulk VM migration
 // Threshold: >3 kill/power-off commands within 5-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where ProcessCommandLine has "vm process kill"
     or ProcessCommandLine has "vmsvc/power.off"
     or ProcessCommandLine has "vmsvc/snapshot.removeall"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     KillCount = count(),
     Operations = make_set(
         case(
@@ -81,8 +85,10 @@ DeviceProcessEvents
     ThreatType = "Mass VM Termination - ESXi Ransomware Kill Sequence",
     MitreAttack = "T1489,T1529",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated = FirstKill, DeviceName, AccountName,
-    KillCount, Operations, OperationRate, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstKill, AccountName,
+    KillCount, Operations, OperationRate, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -92,6 +98,7 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1021.004
 // False Positives: Ansible/automation tools reading SSH keys, SSH key rotation scripts
 // Threshold: >3 distinct SSH key files accessed by same process
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -101,22 +108,23 @@ DeviceFileEvents
     ".ssh/authorized_keys", ".ssh/known_hosts", ".ssh/config",
     "ssh_host_rsa_key", "ssh_host_ed25519_key", "ssh_host_ecdsa_key"
   )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     KeyAccessCount = count(),
     KeyFiles = make_set(FileName),
     KeyPaths = make_set(FolderPath),
     FirstAccess = min(TimeGenerated),
     LastAccess = max(TimeGenerated)
-    by DeviceName, InitiatingProcessFileName, AccountName
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName
 | where KeyAccessCount > 3
 | extend
     Severity = "High",
     ThreatType = "SSH Key Harvesting - Possible SSH-Snake Lateral Movement",
     MitreAttack = "T1021.004",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated = FirstAccess, DeviceName, AccountName,
-    InitiatingProcessFileName, KeyAccessCount, KeyFiles, Severity,
-    ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstAccess,
+    InitiatingProcessAccountName, InitiatingProcessFileName, KeyAccessCount, KeyFiles, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 
 // ============================================================
@@ -126,30 +134,32 @@ DeviceFileEvents
 // MITRE ATT&CK: T1021.004
 // False Positives: Automated SSH management tools (Ansible, Puppet)
 // Threshold: SSH connections to >2 hosts combined with key file reads
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let SSHKeyReads = DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where FolderPath has_any (".ssh/id_rsa", ".ssh/id_ed25519",
     ".ssh/authorized_keys", ".ssh/known_hosts", ".ssh/config")
-| distinct DeviceName, InitiatingProcessFileName, AccountName;
+| distinct DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName;
 let SSHConnections = DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
 | where RemotePort == 22
 | where ActionType == "ConnectionSuccess"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     TargetHosts = dcount(RemoteIP),
     RemoteIPs = make_set(RemoteIP)
-    by DeviceName, InitiatingProcessFileName, AccountName
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName
 | where TargetHosts > 2;
 SSHKeyReads
-| join kind=inner (SSHConnections) on DeviceName, AccountName
+| join kind=inner (SSHConnections) on DeviceName, InitiatingProcessAccountName
 | extend
     Severity = "Critical",
     ThreatType = "SSH-Snake Worm - SSH Key Chain Lateral Movement",
     MitreAttack = "T1021.004",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project DeviceName, AccountName, InitiatingProcessFileName,
-    TargetHosts, RemoteIPs, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, TargetHosts, RemoteIPs, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -182,6 +192,7 @@ SecurityEvent
 // MITRE ATT&CK: T1068
 // False Positives: Legitimate firewall rule management by system administrators
 // Threshold: nft commands creating chains with unusual verdicts
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -190,7 +201,7 @@ DeviceProcessEvents
         "nft add chain", "nft add rule", "nft delete",
         "nf_tables", "nft list", "nft flush"
     )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     CommandCount = count(),
     Commands = make_set(ProcessCommandLine),
     FirstCommand = min(TimeGenerated),
@@ -202,8 +213,9 @@ DeviceProcessEvents
     ThreatType = "nftables Manipulation - Possible CVE-2024-1086 Exploitation",
     MitreAttack = "T1068",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated = FirstCommand, DeviceName, AccountName,
-    CommandCount, Commands, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstCommand, AccountName,
+    CommandCount, Commands, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -213,6 +225,7 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1048, T1567.002
 // False Positives: Legitimate Rclone usage for backup operations
 // Threshold: Any Rclone execution with cloud storage targets
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let RcloneProcesses = DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -224,28 +237,32 @@ let RcloneProcesses = DeviceProcessEvents
   or (ProcessCommandLine has "sync" and ProcessCommandLine has_any ("mega:", "s3:", "sftp:"))
   or (ProcessCommandLine has "copy" and ProcessCommandLine has_any ("mega:", "s3:", "sftp:"))
 | project TimeGenerated, DeviceName, FileName, ProcessCommandLine,
-    AccountName, InitiatingProcessFileName, FolderPath;
+    InitiatingProcessAccountName, InitiatingProcessFileName, FolderPath, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let RcloneConfigCreation = DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where FileName == "rclone.conf"
     or FolderPath has ".config/rclone"
-| project TimeGenerated, DeviceName, FileName, FolderPath, AccountName;
+| project TimeGenerated, DeviceName, FileName, FolderPath, InitiatingProcessAccountName, Timestamp,
+    DeviceId, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 RcloneProcesses
 | union RcloneConfigCreation
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     EventCount = count(),
     Indicators = make_set(coalesce(ProcessCommandLine, FileName)),
     FirstEvent = min(TimeGenerated),
     LastEvent = max(TimeGenerated)
-    by DeviceName, AccountName
+    by DeviceName, InitiatingProcessAccountName
 | where EventCount > 0
 | extend
     Severity = "High",
     ThreatType = "Rclone Exfiltration Tool Activity",
     MitreAttack = "T1048,T1567.002",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated = FirstEvent, DeviceName, AccountName,
-    EventCount, Indicators, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstEvent,
+    InitiatingProcessAccountName, EventCount, Indicators, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -255,6 +272,7 @@ RcloneProcesses
 // MITRE ATT&CK: T1036.005, T1048
 // False Positives: None expected -- system processes do not execute cloud sync commands
 // Threshold: Any match
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -264,15 +282,17 @@ DeviceProcessEvents
     "sync", "copy", "--transfers", "--checkers",
     "mega:", "s3:", "sftp:", "rclone", "--config"
   )
-| project TimeGenerated, DeviceName, FileName, ProcessCommandLine,
-    AccountName, InitiatingProcessFileName, FolderPath
+| project TimeGenerated, DeviceName, FileName, ProcessCommandLine, AccountName,
+    InitiatingProcessFileName, FolderPath, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "Binary Rename Evasion - System Process Name with Data Transfer Commands",
     MitreAttack = "T1036.005,T1048",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated, DeviceName, FileName, ProcessCommandLine,
-    AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, ProcessCommandLine, AccountName,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -282,6 +302,7 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1486
 // False Positives: None expected for ransomware extensions
 // Threshold: >10 file renames within 5-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -292,23 +313,24 @@ DeviceFileEvents
     or FileName endswith ".blackbasta"
     or FileName endswith ".encrypted"
     or FileName endswith ".enc"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     RenameCount = count(),
     Extensions = make_set(tostring(split(FileName, ".")[-1])),
     OriginalExtensions = make_set(tostring(split(PreviousFileName, ".")[-1])),
     AffectedDirs = dcount(FolderPath),
     FirstRename = min(TimeGenerated),
     LastRename = max(TimeGenerated)
-    by DeviceName, InitiatingProcessFileName, AccountName, bin(TimeGenerated, 5m)
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(TimeGenerated, 5m)
 | where RenameCount > 10
 | extend
     Severity = "Critical",
     ThreatType = "Ransomware Encryption - Mass File Rename with Ransomware Extension",
     MitreAttack = "T1486",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated = FirstRename, DeviceName, AccountName,
-    RenameCount, Extensions, OriginalExtensions, AffectedDirs,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstRename,
+    InitiatingProcessAccountName, RenameCount, Extensions, OriginalExtensions, AffectedDirs,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -318,6 +340,7 @@ DeviceFileEvents
 // MITRE ATT&CK: T1486
 // False Positives: VM migration, storage vMotion operations
 // Threshold: >5 VMDK/VMX file operations within 5-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -327,21 +350,23 @@ DeviceFileEvents
     or FileName endswith ".vmsd" or FileName endswith ".vswp"
     or PreviousFileName endswith ".vmdk" or PreviousFileName endswith ".vmx"
 | where FolderPath has "/vmfs/volumes/" or FolderPath has "datastore"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FileOpCount = count(),
     FileTypes = make_set(tostring(split(FileName, ".")[-1])),
     AffectedVMs = dcount(FolderPath),
     FirstOp = min(TimeGenerated),
     LastOp = max(TimeGenerated)
-    by DeviceName, InitiatingProcessFileName, AccountName, bin(TimeGenerated, 5m)
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(TimeGenerated, 5m)
 | where FileOpCount > 5
 | extend
     Severity = "Critical",
     ThreatType = "VM Disk File Manipulation - ESXi Ransomware Encryption",
     MitreAttack = "T1486",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated = FirstOp, DeviceName, AccountName,
-    FileOpCount, FileTypes, AffectedVMs, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstOp,
+    InitiatingProcessAccountName, FileOpCount, FileTypes, AffectedVMs, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -351,6 +376,7 @@ DeviceFileEvents
 // MITRE ATT&CK: T1486
 // False Positives: Legitimate README.txt creation (rare across multiple dirs)
 // Threshold: >3 ransom-note-patterned files created by same process
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -358,21 +384,23 @@ DeviceFileEvents
 | where FileName in~ ("README.txt", "HOW_TO_DECRYPT.txt",
     "RECOVER_YOUR_FILES.txt", "DECRYPT_INSTRUCTIONS.txt",
     "ransom_note.txt", "!README!.txt", "RESTORE_FILES.txt")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     NoteCount = count(),
     Locations = make_set(FolderPath),
     NoteNames = make_set(FileName),
     FirstNote = min(TimeGenerated),
     LastNote = max(TimeGenerated)
-    by DeviceName, InitiatingProcessFileName, AccountName
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName
 | where NoteCount > 3
 | extend
     Severity = "Critical",
     ThreatType = "Ransom Note Deployment - Multiple Notes Across Directories",
     MitreAttack = "T1486",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated = FirstNote, DeviceName, AccountName,
-    NoteCount, Locations, NoteNames, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstNote,
+    InitiatingProcessAccountName, NoteCount, Locations, NoteNames, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -382,6 +410,7 @@ DeviceFileEvents
 // MITRE ATT&CK: T1489
 // False Positives: Planned ESXi maintenance with service restarts
 // Threshold: >2 critical service stop commands within 10 minutes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -397,7 +426,7 @@ DeviceProcessEvents
   )
   or (ProcessCommandLine has "service" and ProcessCommandLine has "stop"
       and ProcessCommandLine has_any ("hostd", "vpxd", "fdm", "vsan"))
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     StopCount = count(),
     StoppedServices = make_set(ProcessCommandLine),
     FirstStop = min(TimeGenerated),
@@ -409,8 +438,9 @@ DeviceProcessEvents
     ThreatType = "ESXi Service Disruption - Recovery Prevention",
     MitreAttack = "T1489",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated = FirstStop, DeviceName, AccountName,
-    StopCount, StoppedServices, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstStop, AccountName,
+    StopCount, StoppedServices, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -420,6 +450,7 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1021.004
 // False Positives: Admin enabling SSH for troubleshooting (should be temporary)
 // Threshold: Any SSH enable command
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
@@ -427,15 +458,16 @@ DeviceProcessEvents
     or ProcessCommandLine has "hostsvc/start_ssh"
     or (ProcessCommandLine has "esxcli" and ProcessCommandLine has "sshServer"
         and ProcessCommandLine has "set -e true")
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    InitiatingProcessFileName
+| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName,
+    Timestamp, DeviceId, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "ESXi SSH Service Enabled - Possible Persistent Access",
     MitreAttack = "T1021.004",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -445,6 +477,7 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1048, T1567.002
 // False Positives: Legitimate cloud backup operations, large file syncs
 // Threshold: >100MB transferred to cloud storage endpoints
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
@@ -454,13 +487,13 @@ DeviceNetworkEvents
     "storage.googleapis.com", "blob.core.windows.net",
     "backblazeb2.com", "wasabisys.com"
   )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     TotalBytesSent = sum(SentBytes),
     ConnectionCount = count(),
     Destinations = make_set(RemoteUrl),
     FirstConnection = min(TimeGenerated),
     LastConnection = max(TimeGenerated)
-    by DeviceName, InitiatingProcessFileName, AccountName
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName
 | where TotalBytesSent > 104857600  // >100MB
 | extend
     TotalGB = round(toreal(TotalBytesSent) / 1073741824, 2),
@@ -472,9 +505,9 @@ DeviceNetworkEvents
     ThreatType = "Large Outbound Transfer to Cloud Storage - Possible Exfiltration",
     MitreAttack = "T1048,T1567.002",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated = FirstConnection, DeviceName, AccountName,
-    InitiatingProcessFileName, TotalGB, ConnectionCount, Destinations,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstConnection,
+    InitiatingProcessAccountName, InitiatingProcessFileName, TotalGB, ConnectionCount, Destinations,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -484,6 +517,7 @@ DeviceNetworkEvents
 // MITRE ATT&CK: T1485, T1561.001
 // False Positives: Legitimate disk sanitization during decommissioning
 // Threshold: Any dd command writing from /dev/zero to datastore paths
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -491,15 +525,16 @@ DeviceProcessEvents
 | where ProcessCommandLine has "if=/dev/zero"
     or ProcessCommandLine has "if=/dev/urandom"
 | where ProcessCommandLine has_any ("/vmfs/volumes/", "datastore", ".fswipe")
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    InitiatingProcessFileName
+| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName,
+    Timestamp, DeviceId, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "Free-Space Wiping on Datastore - Anti-Forensics",
     MitreAttack = "T1485,T1561.001",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -509,12 +544,13 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1046,T1021.004,T1489,T1048,T1486
 // False Positives: None expected when multiple stages correlate
 // Threshold: Evidence of 2+ attack stages from same device/account
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let ESXiRecon = DeviceProcessEvents
 | where TimeGenerated > ago(4h)
 | where ProcessCommandLine has_any ("vim-cmd", "esxcli", "vmdumper",
     "vmsvc/getallvms", "vm process list")
-| distinct DeviceName, AccountName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, AccountName;
 let SSHLateral = DeviceFileEvents
 | where TimeGenerated > ago(4h)
 | where FolderPath has_any (".ssh/id_rsa", ".ssh/authorized_keys",
@@ -551,5 +587,6 @@ ESXiRecon
     ThreatType = "CRITICAL: Multi-Stage ESXi Hypervisor Ransomware Attack In Progress",
     MitreAttack = "T1046,T1021.004,T1489,T1048,T1486",
     TestID = "25aafe2c-ec57-4a85-a26a-c3d7cf35620c"
-| project DeviceName, AccountName, StagesDetected,
-    HasSSHLateral, HasEncryption, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, StagesDetected,
+    HasSSHLateral, HasEncryption, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

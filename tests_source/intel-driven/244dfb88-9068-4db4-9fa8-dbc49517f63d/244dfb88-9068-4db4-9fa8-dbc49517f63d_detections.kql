@@ -28,6 +28,7 @@
 // MITRE ATT&CK: T1543.004
 // False Positives: Legitimate Apple software updates, MDM tools
 // Threshold: Any single creation event warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -50,9 +51,10 @@ DeviceFileEvents
     MitreAttack = "T1543.004",
     ThreatActor = "BlueNoroff/Lazarus",
     Confidence = iff(IsMasquerading, "High", "Medium")
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    IsMasquerading, Severity, ThreatType, MitreAttack, ThreatActor, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, IsMasquerading, Severity, ThreatType,
+    MitreAttack, ThreatActor, Confidence, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================================
@@ -62,6 +64,7 @@ DeviceFileEvents
 // MITRE ATT&CK: T1543.004
 // False Positives: Very low -- these labels are campaign-specific
 // Threshold: Single match is a high-confidence indicator
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -81,9 +84,9 @@ DeviceFileEvents
     MitreAttack = "T1543.004",
     ThreatActor = "BlueNoroff/Lazarus (DPRK)",
     Confidence = "High"
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, ThreatActor, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    ThreatActor, Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================================
@@ -95,6 +98,7 @@ DeviceFileEvents
 // MITRE ATT&CK: T1543.004, T1546.004
 // False Positives: Developer tools (oh-my-zsh), package managers (homebrew)
 // Threshold: Any modification warrants investigation; filter by process
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -115,9 +119,10 @@ DeviceFileEvents
     ThreatActor = "BlueNoroff Hidden Risk Campaign",
     Confidence = "High",
     Note = "zshenv bypasses macOS Ventura Login Items notification"
-| project TimeGenerated, DeviceName, FileName, FolderPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, ThreatActor, Confidence, Note
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    ThreatActor, Confidence, Note, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    SHA1
 
 
 // ============================================================================
@@ -128,6 +133,7 @@ DeviceFileEvents
 // MITRE ATT&CK: T1059.002, T1056.002
 // False Positives: Legitimate scripts using osascript for user prompts
 // Threshold: Correlate with process parent -- non-user-initiated is suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -155,10 +161,10 @@ DeviceProcessEvents
     MitreAttack = "T1059.002, T1056.002",
     ThreatActor = "BlueNoroff/AMOS/Banshee",
     Confidence = "High"
-| project TimeGenerated, DeviceName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    HasHiddenAnswer, HasPasswordPrompt,
-    Severity, ThreatType, MitreAttack, ThreatActor, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, HasHiddenAnswer, HasPasswordPrompt, Severity, ThreatType,
+    MitreAttack, ThreatActor, Confidence, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -169,6 +175,7 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1555.001
 // False Positives: Legitimate admin scripts, developer tooling, CI/CD
 // Threshold: 3+ keychain operations within 5 minutes from same process
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -183,7 +190,7 @@ DeviceProcessEvents
     "export -t identities"
 )
 | where ProcessCommandLine has_any ("-g", "-w", "-d", "-a", "-ga")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     CommandCount = count(),
     Commands = make_set(ProcessCommandLine),
     FirstEvent = min(TimeGenerated),
@@ -195,9 +202,10 @@ DeviceProcessEvents
     ThreatType = "Credential Access - Keychain Enumeration/Dump",
     MitreAttack = "T1555.001",
     Confidence = iff(CommandCount >= 3, "High", "Medium")
-| project TimeGenerated = FirstEvent, DeviceName, AccountName,
-    InitiatingProcessFileName, CommandCount, Commands,
-    Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstEvent, AccountName,
+    InitiatingProcessFileName, CommandCount, Commands, Severity, ThreatType, MitreAttack,
+    Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath,
+    SHA1
 
 
 // ============================================================================
@@ -207,6 +215,7 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1059.002
 // False Positives: Legitimate MDM or admin authentication checks
 // Threshold: Single event from non-admin context is suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -222,9 +231,9 @@ DeviceProcessEvents
     ThreatType = "Credential Access - Local Credential Validation",
     MitreAttack = "T1059.002",
     Confidence = "High"
-| project TimeGenerated, DeviceName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    AccountName, Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, AccountName, Severity, ThreatType, MitreAttack, Confidence,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -235,6 +244,7 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1555.001, T1005
 // False Positives: Chrome/browser process accessing its own extension data
 // Threshold: Access from non-browser process is critical
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -271,9 +281,9 @@ DeviceFileEvents
     MitreAttack = "T1555.001",
     ThreatActor = "BlueNoroff/Lazarus",
     Confidence = "High"
-| project TimeGenerated, DeviceName, FolderPath, FileName, WalletType,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, ThreatActor, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, FolderPath, FileName, WalletType,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    ThreatActor, Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================================
@@ -285,6 +295,7 @@ DeviceFileEvents
 // False Positives: Low -- linkpc.net is a dynamic DNS provider heavily
 //                  abused by DPRK actors
 // Threshold: Single query warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceNetworkEvents
@@ -304,9 +315,9 @@ DeviceNetworkEvents
     MitreAttack = "T1071.001, T1071.004",
     ThreatActor = "BlueNoroff/Lazarus (DPRK)",
     Confidence = "High"
-| project TimeGenerated, DeviceName, RemoteUrl, C2Domain, RemoteIP, RemotePort,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, ThreatActor, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteUrl, C2Domain, RemoteIP, RemotePort,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    ThreatActor, Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
@@ -317,6 +328,7 @@ DeviceNetworkEvents
 // MITRE ATT&CK: T1573.002, T1071.001
 // False Positives: Development servers, some web applications use 8888
 // Threshold: Correlate with process -- non-browser on port 8888 is suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceNetworkEvents
@@ -334,9 +346,9 @@ DeviceNetworkEvents
     MitreAttack = "T1573.002",
     Confidence = "Medium",
     Note = "Port 8888 is default Sliver mTLS port used by BlueNoroff"
-| project TimeGenerated, DeviceName, RemoteIP, RemotePort, RemoteUrl,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, Confidence, Note
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteIP, RemotePort, RemoteUrl,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    Confidence, Note, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
@@ -347,6 +359,7 @@ DeviceNetworkEvents
 // MITRE ATT&CK: T1071.004
 // False Positives: CDN services, some anti-spam DNS lookups
 // Threshold: 10+ long-label queries within 5 minutes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceNetworkEvents
@@ -360,7 +373,7 @@ DeviceNetworkEvents
         strlen(extract(@"\.([^.]+)\.", 1, RemoteUrl))
     )
 | where LongestLabel > 30 or (QueryLength > 60 and SubdomainDepth > 3)
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     QueryCount = count(),
     DistinctDomains = dcount(RemoteUrl),
     SampleQueries = make_set(RemoteUrl, 10),
@@ -373,9 +386,9 @@ DeviceNetworkEvents
     ThreatType = "Command and Control - DNS Tunneling Pattern",
     MitreAttack = "T1071.004",
     Confidence = iff(QueryCount >= 10, "High", "Medium")
-| project TimeGenerated = FirstEvent, DeviceName, InitiatingProcessFileName,
-    QueryCount, DistinctDomains, SampleQueries,
-    Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstEvent,
+    InitiatingProcessFileName, QueryCount, DistinctDomains, SampleQueries, Severity, ThreatType,
+    MitreAttack, Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
@@ -386,6 +399,7 @@ DeviceNetworkEvents
 // MITRE ATT&CK: T1567.002
 // False Positives: Google Drive desktop sync client, backup utilities
 // Threshold: Single upload from unexpected process warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceNetworkEvents
@@ -408,9 +422,9 @@ DeviceNetworkEvents
     MitreAttack = "T1567.002",
     ThreatActor = "BlueNoroff TodoSwift",
     Confidence = "Medium"
-| project TimeGenerated, DeviceName, RemoteUrl, RemoteIP,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, ThreatActor, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteUrl, RemoteIP, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack, ThreatActor, Confidence,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
@@ -421,6 +435,7 @@ DeviceNetworkEvents
 // MITRE ATT&CK: T1560.001, T1041
 // False Positives: Legitimate backup operations, software builds
 // Threshold: Archive creation + network within 5 minutes from same process
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let ArchiveCreation = DeviceFileEvents
@@ -430,15 +445,16 @@ let ArchiveCreation = DeviceFileEvents
     or FileName endswith_cs ".7z" or FileName endswith_cs ".rar"
 | where FileName in~ ("out.zip", "system_report.zip", "data.zip", "export.zip")
     or FolderPath has_any ("staging", "exfil", "upload", "temp")
-| project ArchiveTime = TimeGenerated, DeviceName, ArchivePath = FolderPath,
-    ArchiveName = FileName, InitiatingProcessFileName, FileSize;
+| project ArchiveTime = TimeGenerated, DeviceName, ArchivePath = FolderPath, ArchiveName = FileName,
+    InitiatingProcessFileName, FileSize, Timestamp, DeviceId, ReportId, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 let NetworkUploads = DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
 | where ActionType == "ConnectionSuccess"
 | where RemotePort in (443, 80, 8080, 8888)
-| project NetworkTime = TimeGenerated, DeviceName,
-    UploadProcess = InitiatingProcessFileName,
-    RemoteIP, RemoteUrl, RemotePort;
+| project NetworkTime = TimeGenerated, DeviceName, UploadProcess = InitiatingProcessFileName,
+    RemoteIP, RemoteUrl, RemotePort, Timestamp, DeviceId, ReportId, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 ArchiveCreation
 | join kind=inner (NetworkUploads) on DeviceName
 | where NetworkTime between (ArchiveTime .. ArchiveTime + 5m)
@@ -448,9 +464,10 @@ ArchiveCreation
     ThreatType = "Exfiltration - Archive Creation Followed by Network Upload",
     MitreAttack = "T1560.001, T1041",
     Confidence = "High"
-| project TimeGenerated = ArchiveTime, DeviceName, ArchiveName, ArchivePath,
-    FileSize, RemoteIP, RemoteUrl, RemotePort, InitiatingProcessFileName,
-    Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = ArchiveTime, ArchiveName,
+    ArchivePath, FileSize, RemoteIP, RemoteUrl, RemotePort, InitiatingProcessFileName, Severity,
+    ThreatType, MitreAttack, Confidence, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================================
@@ -461,6 +478,7 @@ ArchiveCreation
 // MITRE ATT&CK: T1567.002
 // False Positives: AWS CLI, SDKs in development environments
 // Threshold: Any S3 upload from non-development process is suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceNetworkEvents
@@ -484,9 +502,9 @@ DeviceNetworkEvents
     MitreAttack = "T1567.002",
     Confidence = "High",
     Note = "macOS.NotLockBit uses hardcoded AWS credentials for exfiltration"
-| project TimeGenerated, DeviceName, RemoteUrl, RemoteIP,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, Confidence, Note
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteUrl, RemoteIP, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack, Confidence, Note,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
@@ -497,6 +515,7 @@ DeviceNetworkEvents
 // MITRE ATT&CK: T1553.001
 // False Positives: Developers clearing quarantine on known-safe downloads
 // Threshold: xattr -d com.apple.quarantine on executable files is critical
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -510,9 +529,10 @@ DeviceProcessEvents
     ThreatType = "Defense Evasion - Gatekeeper Bypass via Quarantine Removal",
     MitreAttack = "T1553.001",
     Confidence = "High"
-| project TimeGenerated, DeviceName, ProcessCommandLine, TargetPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    AccountName, Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, TargetPath,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName, Severity, ThreatType,
+    MitreAttack, Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 
 // ============================================================================
@@ -523,6 +543,7 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1553.001
 // False Positives: IT admin scripts, MDM configuration resets
 // Threshold: Any tccutil reset from non-admin context
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -544,9 +565,10 @@ DeviceProcessEvents
     ThreatType = "Defense Evasion - TCC Protection Reset",
     MitreAttack = "T1553.001",
     Confidence = "High"
-| project TimeGenerated, DeviceName, ProcessCommandLine, ResetTarget,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    AccountName, Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, ResetTarget,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, AccountName, Severity, ThreatType,
+    MitreAttack, Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 
 // ============================================================================
@@ -557,6 +579,7 @@ DeviceProcessEvents
 // MITRE ATT&CK: T1543.004, T1059.002, T1071.001
 // False Positives: Extremely low -- requires 3+ distinct attack indicators
 // Threshold: 3+ indicators within 30 minutes on same device
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let PersistenceEvents = DeviceFileEvents
@@ -575,7 +598,8 @@ let C2Events = DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
 | where RemoteUrl has_any ("linkpc.net", "dnx.capital", "swissborg.blog")
     or (RemotePort == 8888 and ActionType == "ConnectionSuccess")
-| summarize C2Count = count() by DeviceName, bin(TimeGenerated, 30m);
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    C2Count = count() by DeviceName, bin(TimeGenerated, 30m);
 PersistenceEvents
 | join kind=inner (CredentialEvents) on DeviceName, TimeGenerated
 | join kind=inner (C2Events) on DeviceName, TimeGenerated
@@ -587,6 +611,6 @@ PersistenceEvents
     MitreAttack = "T1543.004, T1059.002, T1071.001",
     ThreatActor = "BlueNoroff/Lazarus (DPRK)",
     Confidence = "Critical"
-| project TimeGenerated, DeviceName,
-    PersistenceCount, CredentialCount, C2Count, TotalIndicators,
-    Severity, ThreatType, MitreAttack, ThreatActor, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, PersistenceCount, CredentialCount, C2Count,
+    TotalIndicators, Severity, ThreatType, MitreAttack, ThreatActor, Confidence,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

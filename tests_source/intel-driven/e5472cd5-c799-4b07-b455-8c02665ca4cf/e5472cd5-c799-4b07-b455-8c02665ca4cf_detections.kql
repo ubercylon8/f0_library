@@ -21,6 +21,7 @@
 // False Positives: Authorized internal tooling pulling GitHub-hosted configs,
 //                  CI runners on the endpoint (rare).
 // Threshold: Any single match from a non-standard parent chain.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
@@ -35,9 +36,9 @@ DeviceNetworkEvents
                                          "git.exe", "git-remote-https.exe",
                                          "curl.exe", "wget.exe",
                                          "GitHubDesktop.exe", "ssh.exe")
-| project Timestamp, DeviceName, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, InitiatingProcessParentFileName,
-          RemoteUrl, RemotePort
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessParentFileName, RemoteUrl, RemotePort,
+    InitiatingProcessFolderPath
 | sort by Timestamp desc
 
 
@@ -48,6 +49,7 @@ DeviceNetworkEvents
 //          the initial DNS lookup IOC even before the TLS connection is made.
 // False Positives: Endpoint package managers (nuget, pip) fetching from GitHub.
 // Threshold: Correlate with Query 1 for higher confidence.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceEvents
 | where TimeGenerated > ago(1h)
@@ -58,9 +60,9 @@ DeviceEvents
                                          "brave.exe", "Code.exe", "devenv.exe",
                                          "git.exe", "GitHubDesktop.exe",
                                          "curl.exe", "wget.exe")
-| project Timestamp, DeviceName, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, InitiatingProcessParentFileName,
-          AdditionalFields
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessParentFileName, AdditionalFields,
+    InitiatingProcessFolderPath, FileName, FolderPath, SHA1
 | sort by Timestamp desc
 
 
@@ -73,6 +75,7 @@ DeviceEvents
 //          in-process — no csc.exe child spawn, no powershell.exe ancestor.
 // False Positives: In-house .NET plugin hosts, scripted code-generation tools.
 // Threshold: Any single match from a workstation outside the dev team.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceImageLoadEvents
 | where TimeGenerated > ago(1h)
@@ -82,9 +85,9 @@ DeviceImageLoadEvents
                                          "MSBuild.exe", "csc.exe", "ServiceHub.Host.CLR.x64.exe",
                                          "JetBrains.Rider.exe", "rider64.exe",
                                          "jetbrains.resharper.globaltools.exe")
-| project Timestamp, DeviceName, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, InitiatingProcessParentFileName,
-          FileName, FolderPath, SHA1
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessParentFileName, FileName, FolderPath, SHA1,
+    InitiatingProcessFolderPath
 | sort by Timestamp desc
 
 
@@ -96,6 +99,7 @@ DeviceImageLoadEvents
 //          used by HONESTCUE stage 2 and many other offensive tools.
 // False Positives: Internally-developed .NET loaders, plugin hosts.
 // Threshold: Any single match from an unexpected parent process.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceEvents
 | where TimeGenerated > ago(1h)
@@ -103,8 +107,9 @@ DeviceEvents
 | where AdditionalFields has "Assembly" and
         (AdditionalFields has "::Load" or AdditionalFields has ".Load(")
 | where AdditionalFields has_any ("[byte[]]", "byte[]]", "System.Byte[]")
-| project Timestamp, DeviceName, InitiatingProcessFileName,
-          InitiatingProcessParentFileName, AdditionalFields
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessParentFileName, AdditionalFields, InitiatingProcessFolderPath, FileName,
+    FolderPath, SHA1
 | sort by Timestamp desc
 
 
@@ -118,14 +123,16 @@ DeviceEvents
 //          from a non-installed-app path.
 // False Positives: Consumer .NET desktop apps shipped as single-file bundles.
 // Threshold: Correlate with Queries 3 and 4.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceImageLoadEvents
 | where TimeGenerated > ago(1h)
 | where FileName =~ "clrjit.dll"
 | where FolderPath matches regex @"(?i)\\AppData\\Local\\Temp\\.net\\"
    or  FolderPath matches regex @"(?i)\\c:\\F0\\"
-| project Timestamp, DeviceName, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, FolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, FolderPath, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, SHA1
 | sort by Timestamp desc
 
 
@@ -137,6 +144,7 @@ DeviceImageLoadEvents
 //          from GitHub raw and drops to c:\Windows\Temp\honestcue_payload.exe.
 // False Positives: Installer temp directories, legitimate updaters.
 // Threshold: Any single match correlated with a GitHub-raw fetch in Query 1.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let temp_drops =
     DeviceFileEvents
@@ -144,19 +152,23 @@ let temp_drops =
     | where ActionType == "FileCreated"
     | where FileName endswith ".exe"
     | where FolderPath matches regex @"(?i)(C:\\Windows\\Temp|C:\\Users\\[^\\]+\\AppData\\Local\\Temp)"
-    | project DropTime=Timestamp, DeviceName, DroppedFile=FileName, DroppedPath=FolderPath, DropSHA1=SHA1,
-              InitiatingProcessFileName;
+    | project DropTime=Timestamp, DeviceName, DroppedFile=FileName, DroppedPath=FolderPath,
+        DropSHA1=SHA1, InitiatingProcessFileName, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let subsequent_exec =
     DeviceProcessEvents
     | where TimeGenerated > ago(1h)
     | where FolderPath matches regex @"(?i)(C:\\Windows\\Temp|C:\\Users\\[^\\]+\\AppData\\Local\\Temp)"
     | project ExecTime=Timestamp, DeviceName, ExecFile=FileName, ExecPath=FolderPath, ExecSHA1=SHA1,
-              ExecCommandLine=ProcessCommandLine, ExecParent=InitiatingProcessFileName;
+        ExecCommandLine=ProcessCommandLine, ExecParent=InitiatingProcessFileName, Timestamp,
+        DeviceId, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 temp_drops
 | join kind=inner subsequent_exec on DeviceName, $left.DropSHA1 == $right.ExecSHA1
 | where ExecTime between (DropTime .. (DropTime + 10m))
-| project DropTime, ExecTime, DeviceName, DroppedFile, DroppedPath,
-          DropSHA1, InitiatingProcessFileName, ExecParent, ExecCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, DropTime, ExecTime, DroppedFile, DroppedPath,
+    DropSHA1, InitiatingProcessFileName, ExecParent, ExecCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -167,6 +179,7 @@ temp_drops
 //          Matches HONESTCUE v2 stage 3 end-to-end.
 // False Positives: Very rare. Software installers occasionally match a subset.
 // Threshold: Single match = confirmed HONESTCUE-v2-chain signal.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let github_fetch =
     DeviceNetworkEvents
@@ -175,7 +188,8 @@ let github_fetch =
     | where InitiatingProcessFileName !in~ ("chrome.exe", "msedge.exe", "firefox.exe",
                                              "git.exe", "Code.exe", "devenv.exe", "curl.exe", "wget.exe")
     | project FetchTime=Timestamp, DeviceName, FetchProcess=InitiatingProcessFileName,
-              FetchPID=InitiatingProcessId, RemoteUrl;
+        FetchPID=InitiatingProcessId, RemoteUrl, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let pe_drop =
     DeviceFileEvents
     | where TimeGenerated > ago(1h)
@@ -183,20 +197,24 @@ let pe_drop =
     | where FileName endswith ".exe"
     | where FolderPath matches regex @"(?i)C:\\Windows\\Temp"
     | project DropTime=Timestamp, DeviceName, DropProcess=InitiatingProcessFileName,
-              DropPID=InitiatingProcessId, DroppedFile=FileName, DropSHA1=SHA1;
+        DropPID=InitiatingProcessId, DroppedFile=FileName, DropSHA1=SHA1, Timestamp, DeviceId,
+        ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+        InitiatingProcessParentFileName;
 let pe_exec =
     DeviceProcessEvents
     | where TimeGenerated > ago(1h)
     | where FolderPath matches regex @"(?i)C:\\Windows\\Temp"
-    | project ExecTime=Timestamp, DeviceName, ExecProcess=FileName, ExecParent=InitiatingProcessFileName,
-              ExecSHA1=SHA1;
+    | project ExecTime=Timestamp, DeviceName, ExecProcess=FileName,
+        ExecParent=InitiatingProcessFileName, ExecSHA1=SHA1, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 github_fetch
 | join kind=inner pe_drop on DeviceName, $left.FetchPID == $right.DropPID
 | where DropTime between (FetchTime .. (FetchTime + 2m))
 | join kind=inner pe_exec on DeviceName, $left.DropSHA1 == $right.ExecSHA1
 | where ExecTime between (DropTime .. (DropTime + 5m))
-| project FetchTime, DropTime, ExecTime, DeviceName, FetchProcess,
-          RemoteUrl, DroppedFile, DropSHA1, ExecProcess
+| project Timestamp, DeviceId, ReportId, DeviceName, FetchTime, DropTime, ExecTime, FetchProcess,
+    RemoteUrl, DroppedFile, DropSHA1, ExecProcess, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | sort by FetchTime desc
 
 
@@ -207,6 +225,7 @@ github_fetch
 //          Fires when at least 2 of the 3 chain phases are observed on the
 //          same device within the correlation window.
 // Threshold: >=2 signals = investigate; 3 signals = confirmed compromise.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let window = 1h;
 let github_fetch_sig =
@@ -215,25 +234,37 @@ let github_fetch_sig =
     | where RemoteUrl has "raw.githubusercontent.com"
     | where InitiatingProcessFileName !in~ ("chrome.exe", "msedge.exe", "firefox.exe",
                                              "git.exe", "Code.exe", "curl.exe", "wget.exe")
-    | distinct DeviceName, GithubSig=InitiatingProcessFileName;
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, GithubSig=InitiatingProcessFileName;
 let roslyn_load_sig =
     DeviceImageLoadEvents
     | where TimeGenerated > ago(window)
     | where FileName =~ "Microsoft.CodeAnalysis.CSharp.dll"
     | where InitiatingProcessFileName !in~ ("devenv.exe", "Code.exe", "MSBuild.exe", "dotnet.exe")
-    | distinct DeviceName, RoslynSig=InitiatingProcessFileName;
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, RoslynSig=InitiatingProcessFileName
+    | extend RoslynDeviceName = DeviceName
+    | project-rename RoslynTimestamp = Timestamp, RoslynReportId = ReportId, RoslynDeviceId = DeviceId,
+        RoslynInitFile = InitiatingProcessFileName, RoslynInitFolder = InitiatingProcessFolderPath,
+        RoslynInitParent = InitiatingProcessParentFileName;
 let reflective_load_sig =
     DeviceEvents
     | where TimeGenerated > ago(window)
     | where ActionType in ("AmsiScanEvent", "ScriptBlockLogging")
     | where AdditionalFields has_any ("Assembly.Load", "::Load(byte[])")
-    | distinct DeviceName, ReflectiveSig=InitiatingProcessFileName;
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, ReflectiveSig=InitiatingProcessFileName
+    | extend ReflectiveDeviceName = DeviceName
+    | project-rename ReflectiveTimestamp = Timestamp, ReflectiveReportId = ReportId, ReflectiveDeviceId = DeviceId,
+        ReflectiveInitFile = InitiatingProcessFileName, ReflectiveInitFolder = InitiatingProcessFolderPath,
+        ReflectiveInitParent = InitiatingProcessParentFileName;
 let pe_drop_exec_sig =
     DeviceProcessEvents
     | where TimeGenerated > ago(window)
     | where FolderPath matches regex @"(?i)C:\\Windows\\Temp"
     | where FileName endswith ".exe"
-    | distinct DeviceName, DropExecSig=FileName;
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, DropExecSig=FileName
+    | extend PeDropDeviceName = DeviceName
+    | project-rename PeDropTimestamp = Timestamp, PeDropReportId = ReportId, PeDropDeviceId = DeviceId,
+        PeDropInitFile = InitiatingProcessFileName, PeDropInitFolder = InitiatingProcessFolderPath,
+        PeDropInitParent = InitiatingProcessParentFileName;
 github_fetch_sig
 | join kind=fullouter roslyn_load_sig on DeviceName
 | join kind=fullouter reflective_load_sig on DeviceName
@@ -243,4 +274,14 @@ github_fetch_sig
                      + iff(isnotempty(ReflectiveSig), 1, 0)
                      + iff(isnotempty(DropExecSig), 1, 0)
 | where SignalCount >= 2
-| project DeviceName, SignalCount, GithubSig, RoslynSig, ReflectiveSig, DropExecSig
+| project EvTimestamp = coalesce(Timestamp, RoslynTimestamp, ReflectiveTimestamp, PeDropTimestamp),
+    EvDeviceId = coalesce(DeviceId, RoslynDeviceId, ReflectiveDeviceId, PeDropDeviceId),
+    EvReportId = coalesce(ReportId, RoslynReportId, ReflectiveReportId, PeDropReportId),
+    EvDeviceName = coalesce(DeviceName, RoslynDeviceName, ReflectiveDeviceName, PeDropDeviceName),
+    SignalCount, GithubSig, RoslynSig, ReflectiveSig, DropExecSig,
+    EvInitFile = coalesce(InitiatingProcessFileName, RoslynInitFile, ReflectiveInitFile, PeDropInitFile),
+    EvInitFolder = coalesce(InitiatingProcessFolderPath, RoslynInitFolder, ReflectiveInitFolder, PeDropInitFolder),
+    EvInitParent = coalesce(InitiatingProcessParentFileName, RoslynInitParent, ReflectiveInitParent, PeDropInitParent)
+| project-rename Timestamp = EvTimestamp, DeviceId = EvDeviceId, ReportId = EvReportId,
+    DeviceName = EvDeviceName, InitiatingProcessFileName = EvInitFile,
+    InitiatingProcessFolderPath = EvInitFolder, InitiatingProcessParentFileName = EvInitParent

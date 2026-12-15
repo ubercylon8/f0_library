@@ -14,6 +14,7 @@
 // Purpose: Detects processes enumerating MDE agent processes (MsSense.exe, SenseIR.exe)
 // False Positives: Legitimate system administration tools, Task Manager
 // Threshold: Alert on any match from untrusted processes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let mdeProcesses = dynamic(["MsSense.exe", "SenseIR.exe", "SenseCncProxy.exe", "MsMpEng.exe"]);
@@ -29,8 +30,10 @@ DeviceProcessEvents
     ThreatType = "MDE Process Enumeration",
     MitreAttack = "T1057",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    ProcessCommandLine, AccountName, Severity, ThreatType, MitreAttack, TestID
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, AccountName, Severity, ThreatType,
+    MitreAttack, TestID, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 
 // ============================================================
@@ -41,6 +44,7 @@ DeviceProcessEvents
 // Purpose: Detects attempts to open handles to EDR processes with dangerous access rights
 // False Positives: Very rare - kernel debuggers only
 // Threshold: Alert on ANY match - this is always suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceEvents
@@ -58,8 +62,9 @@ DeviceEvents
     MitreAttack = "T1055,T1055.001",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444",
     RiskScore = 95
-| project TimeGenerated, DeviceName, SourceProcess, FileName, AccessRights,
-    AccountName, Severity, ThreatType, MitreAttack, RiskScore
+| project Timestamp, DeviceId, ReportId, DeviceName, SourceProcess, FileName, AccessRights,
+    AccountName, Severity, ThreatType, MitreAttack, RiskScore, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -70,6 +75,7 @@ DeviceEvents
 // Purpose: Detects memory write attempts to EDR and security processes
 // False Positives: None expected - always malicious
 // Threshold: Immediate alert and response
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceEvents
@@ -84,8 +90,9 @@ DeviceEvents
     MitreAttack = "T1055,T1562.001",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444",
     RiskScore = 100
-| project TimeGenerated, DeviceName, InitiatingProcessFileName, TargetFileName,
-    InitiatingProcessCommandLine, AccountName, Severity, ThreatType, MitreAttack, RiskScore
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, TargetFileName,
+    InitiatingProcessCommandLine, AccountName, Severity, ThreatType, MitreAttack, RiskScore,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -96,6 +103,7 @@ DeviceEvents
 // Purpose: Detects memory operations targeting CRYPT32.dll for certificate bypass
 // False Positives: Legitimate certificate operations (very rare to target function addresses)
 // Threshold: Alert on pattern match
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceEvents
@@ -108,8 +116,9 @@ DeviceEvents
     ThreatType = "Certificate Validation Bypass Attempt",
     MitreAttack = "T1014,T1553.004",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName, ActionType,
-    AdditionalFields, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, ActionType,
+    AdditionalFields, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -120,6 +129,7 @@ DeviceEvents
 // Purpose: Detects executables dropped to common attacker staging locations
 // False Positives: Legitimate software installations, updates
 // Threshold: Alert when combined with MDE-targeting indicators
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let suspiciousPaths = dynamic(["\\Temp\\", "\\AppData\\Local\\Temp\\", "\\Users\\Public\\", "\\ProgramData\\", "\\Downloads\\"]);
@@ -139,8 +149,9 @@ DeviceFileEvents
     ThreatType = "Suspicious Executable Drop",
     MitreAttack = "T1105",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444"
-| project TimeGenerated, DeviceName, FileName, FolderPath, FileExtension,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, FileExtension,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================
@@ -151,6 +162,7 @@ DeviceFileEvents
 // Purpose: Detects mde_process_watchdog.exe or similar guardian processes
 // False Positives: Legitimate monitoring software
 // Threshold: Alert when combined with other MDE-targeting indicators
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -164,8 +176,9 @@ DeviceProcessEvents
     ThreatType = "MDE Watchdog/Guardian Process",
     MitreAttack = "T1055",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444"
-| project TimeGenerated, DeviceName, FileName, ProcessCommandLine, ParentProcess,
-    AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, ProcessCommandLine, ParentProcess,
+    AccountName, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -176,6 +189,7 @@ DeviceProcessEvents
 // Purpose: Detects non-MDE processes making requests to MDE cloud endpoints
 // False Positives: Security tools analyzing MDE traffic
 // Threshold: Alert on any match from unknown processes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceNetworkEvents
@@ -187,8 +201,9 @@ DeviceNetworkEvents
     ThreatType = "Unauthorized MDE API Access",
     MitreAttack = "T1071.001,T1557",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName, RemoteUrl, RemoteIP,
-    RemotePort, LocalPort, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, RemoteUrl, RemoteIP,
+    RemotePort, LocalPort, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -199,17 +214,18 @@ DeviceNetworkEvents
 // Purpose: Detects race condition attacks against MDE command endpoints
 // False Positives: Very rare - legitimate polling is much slower
 // Threshold: >5 requests per 10 seconds to command endpoints
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceNetworkEvents
 | where Timestamp > ago(24h)
 | where RemoteUrl has "/edr/commands/cnc" or RemoteUrl has "/senseir/"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     RequestCount = count(),
     DistinctUrls = dcount(RemoteUrl),
     FirstRequest = min(Timestamp),
     LastRequest = max(Timestamp)
-    by DeviceName, InitiatingProcessFileName, bin(Timestamp, 10s)
+    by DeviceName, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 10s)
 | where RequestCount > 5
 | extend
     RequestRate = RequestCount / 10.0,
@@ -217,8 +233,9 @@ DeviceNetworkEvents
     ThreatType = "API Command Interception Race Condition",
     MitreAttack = "T1557",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444"
-| project DeviceName, InitiatingProcessFileName, RequestCount, RequestRate,
-    FirstRequest, LastRequest, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, RequestCount,
+    RequestRate, FirstRequest, LastRequest, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -229,6 +246,7 @@ DeviceNetworkEvents
 // Purpose: Detects unauthorized access to MDE configuration registry keys
 // False Positives: System administration, GPO updates
 // Threshold: Alert on non-system access
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceRegistryEvents
@@ -241,8 +259,9 @@ DeviceRegistryEvents
     ThreatType = "MDE Configuration Access",
     MitreAttack = "T1552.002,T1012",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName, RegistryKey,
-    RegistryValueName, ActionType, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, RegistryKey,
+    RegistryValueName, ActionType, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -253,6 +272,7 @@ DeviceRegistryEvents
 // Purpose: Detects netsh winhttp proxy changes that could intercept MDE traffic
 // False Positives: Legitimate proxy configuration by IT
 // Threshold: Alert on non-admin initiated changes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -266,8 +286,9 @@ DeviceProcessEvents
     ThreatType = "Network Proxy Configuration Change",
     MitreAttack = "T1557,T1090",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444"
-| project TimeGenerated, DeviceName, ProcessCommandLine, ProxyTarget,
-    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, ProxyTarget,
+    InitiatingProcessFileName, AccountName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -278,6 +299,7 @@ DeviceProcessEvents
 // Purpose: Detects potential configuration exfiltration (8MB+ downloads)
 // False Positives: Legitimate configuration sync by MDE agent
 // Threshold: >5MB from MDE endpoints by non-MDE processes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceNetworkEvents
@@ -291,8 +313,9 @@ DeviceNetworkEvents
     ThreatType = "MDE Configuration Exfiltration",
     MitreAttack = "T1005,T1041",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName, RemoteUrl,
-    DataSizeMB, ReceivedBytes, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, RemoteUrl,
+    DataSizeMB, ReceivedBytes, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -303,6 +326,7 @@ DeviceNetworkEvents
 // Purpose: Correlates multiple attack indicators into a single high-confidence alert
 // False Positives: None expected when multiple indicators present
 // Threshold: 3+ distinct indicators within 30 minutes = critical alert
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let ProcessEnum =
@@ -310,28 +334,32 @@ let ProcessEnum =
     | where Timestamp > ago(1h)
     | where ProcessCommandLine has_any ("MsSense.exe", "SenseIR.exe")
     | where InitiatingProcessFileName !in~ ("MsSense.exe", "SenseIR.exe", "services.exe")
-    | project TimeGenerated, DeviceName, Indicator = "ProcessEnumeration", InitiatingProcessFileName;
+    | project TimeGenerated, DeviceName, Indicator = "ProcessEnumeration", InitiatingProcessFileName, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let FileDrops =
     DeviceFileEvents
     | where Timestamp > ago(1h)
     | where FolderPath has_any ("\\Temp\\", "\\AppData\\Local\\Temp\\", "\\Users\\Public\\", "\\ProgramData\\")
     | where FileName endswith ".exe" or FileName endswith ".ps1"
     | where FileName has_any ("inject", "watchdog", "patch", "hook", "sense", "mde")
-    | project TimeGenerated, DeviceName, Indicator = "SuspiciousFileDrop", InitiatingProcessFileName;
+    | project TimeGenerated, DeviceName, Indicator = "SuspiciousFileDrop", InitiatingProcessFileName, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let NetworkAccess =
     DeviceNetworkEvents
     | where Timestamp > ago(1h)
     | where RemoteUrl has "winatp-gw"
     | where InitiatingProcessFileName !in~ ("MsSense.exe", "SenseIR.exe")
-    | project TimeGenerated, DeviceName, Indicator = "NetworkAccess", InitiatingProcessFileName;
+    | project TimeGenerated, DeviceName, Indicator = "NetworkAccess", InitiatingProcessFileName, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let RegistryAccess =
     DeviceRegistryEvents
     | where Timestamp > ago(1h)
     | where RegistryKey has "Windows Advanced Threat Protection"
     | where InitiatingProcessFileName !in~ ("MsSense.exe", "SenseIR.exe", "services.exe")
-    | project TimeGenerated, DeviceName, Indicator = "RegistryAccess", InitiatingProcessFileName;
+    | project TimeGenerated, DeviceName, Indicator = "RegistryAccess", InitiatingProcessFileName,
+        Timestamp, DeviceId, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 union ProcessEnum, FileDrops, NetworkAccess, RegistryAccess
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     IndicatorCount = dcount(Indicator),
     Indicators = make_set(Indicator),
     SourceProcesses = make_set(InitiatingProcessFileName),
@@ -345,8 +373,9 @@ union ProcessEnum, FileDrops, NetworkAccess, RegistryAccess
     MitreAttack = "T1055,T1562.001,T1557",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444",
     IncidentConfidence = "95%"
-| project DeviceName, FirstSeen, LastSeen, IndicatorCount, Indicators,
-    SourceProcesses, Severity, ThreatType, MitreAttack, IncidentConfidence
+| project Timestamp, DeviceId, ReportId, DeviceName, FirstSeen, LastSeen, IndicatorCount,
+    Indicators, SourceProcesses, Severity, ThreatType, MitreAttack, IncidentConfidence,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -357,6 +386,7 @@ union ProcessEnum, FileDrops, NetworkAccess, RegistryAccess
 // Purpose: Detects execution of emergency_restore.ps1 which indicates active exploitation
 // False Positives: Authorized cleanup after security testing
 // Threshold: Alert on any execution
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -368,13 +398,15 @@ DeviceProcessEvents
     ThreatType = "MDE Memory Restoration Script",
     MitreAttack = "T1059.001",
     TestID = "fec68e9b-af59-40c1-abbd-98ec98428444"
-| project TimeGenerated, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
-    AccountName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    AccountName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
 // HUNTING QUERY: Identify Potential F0RT1KA Test Executions
 // Purpose: Proactive threat hunting for test framework artifacts
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 union
@@ -399,9 +431,9 @@ union
     | where RegistryKey has "F0RT1KA" or RegistryValueData has "fec68e9b"
     | extend Source = "RegistryEvent", Artifact = RegistryKey
 )
-| project TimeGenerated, DeviceName, Source, Artifact, InitiatingProcessFileName,
-    AccountName
-| summarize
+| project TimeGenerated, DeviceName, Source, Artifact, InitiatingProcessFileName, AccountName,
+    Timestamp, DeviceId, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     ArtifactCount = count(),
     DistinctArtifacts = dcount(Artifact),
     FirstSeen = min(TimeGenerated),

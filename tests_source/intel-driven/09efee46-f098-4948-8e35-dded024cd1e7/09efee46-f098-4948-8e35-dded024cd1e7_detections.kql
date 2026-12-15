@@ -22,6 +22,7 @@
 // Confidence: HIGH
 // False Positives: Authorized red team testing, security assessments
 // Threshold: Any execution of known Sliver patterns
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -39,8 +40,9 @@ DeviceProcessEvents
     ProcessCommandLine has "--http", "Sliver HTTP Connection",
     "Generic Sliver Pattern"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, ProcessId, ParentProcessId, SliverIndicator
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, ProcessId, ParentProcessId, SliverIndicator, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "C2 Framework - Sliver Client Execution",
@@ -55,6 +57,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Authorized penetration testing, software deployments
 // Threshold: Any file creation matching C2 framework patterns
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -75,8 +78,9 @@ DeviceFileEvents
     FileName has "brute", "Brute Ratel",
     "Unknown C2 Framework"
 )
-| project TimeGenerated, DeviceName, FileName, FolderPath, SHA256,
-    InitiatingProcessFileName, InitiatingProcessCommandLine, C2Framework
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, SHA256,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, C2Framework,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "C2 Framework Binary Dropped",
@@ -91,6 +95,7 @@ DeviceFileEvents
 // Confidence: MEDIUM
 // False Positives: Legitimate Go applications, DevOps tools
 // Threshold: Go binary with network + process enumeration capabilities
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -112,8 +117,9 @@ DeviceProcessEvents
     FolderPath has "\\Public\\", "Public folder execution",
     "Unusual execution path"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, SHA256, SuspiciousIndicators
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, SHA256, SuspiciousIndicators, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "Suspicious Go Binary Execution",
@@ -128,6 +134,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM-HIGH
 // False Positives: Legitimate heartbeat applications, monitoring tools
 // Threshold: Regular interval connections (with jitter) to external IPs
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let beaconInterval = 60s;  // Expected beacon interval
@@ -137,7 +144,7 @@ DeviceNetworkEvents
 | where ActionType == "ConnectionSuccess"
 | where RemoteIPType == "Public"
 | where InitiatingProcessFileName !in~ ("svchost.exe", "MsMpEng.exe", "chrome.exe", "firefox.exe", "msedge.exe")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     ConnectionCount = count(),
     UniqueRemoteIPs = dcount(RemoteIP),
     RemoteIPs = make_set(RemoteIP),
@@ -151,8 +158,9 @@ DeviceNetworkEvents
     SessionDuration = datetime_diff('second', LastConnection, FirstConnection),
     AverageInterval = datetime_diff('second', LastConnection, FirstConnection) / toreal(ConnectionCount)
 | where AverageInterval between (50 .. 70)  // ~60 second beaconing with jitter
-| project TimeGenerated = FirstConnection, DeviceName, InitiatingProcessFileName,
-    ConnectionCount, RemoteIPs, RemotePorts, SessionDuration, AverageInterval
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstConnection,
+    InitiatingProcessFileName, ConnectionCount, RemoteIPs, RemotePorts, SessionDuration,
+    AverageInterval, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Potential C2 Beaconing Pattern",
@@ -167,6 +175,7 @@ DeviceNetworkEvents
 // Confidence: HIGH
 // False Positives: Very low - these are Sliver-specific arguments
 // Threshold: Any occurrence of Sliver-specific arguments
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -200,8 +209,9 @@ DeviceProcessEvents
     ProcessCommandLine has "--beacon", "Beacon Mode",
     "Unknown"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, SliverConnectionType
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, SliverConnectionType, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Sliver C2 Specific Arguments Detected",
@@ -216,6 +226,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM-HIGH
 // False Positives: Legitimate software in user directories
 // Threshold: Execution from %TEMP%, %APPDATA%, Downloads with C2 indicators
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -234,8 +245,9 @@ DeviceProcessEvents
     ProcessCommandLine has "--mtls", "Sliver mTLS Connection",
     "Suspicious Binary in User Directory"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, SHA256, SuspiciousIndicator, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, SHA256, SuspiciousIndicator, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Suspicious Binary Execution from User Directory",
@@ -250,6 +262,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Very rare (requires multiple correlated indicators)
 // Threshold: 2+ indicators within 30-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let FileDrops = DeviceFileEvents
@@ -257,9 +270,10 @@ let FileDrops = DeviceFileEvents
 | where ActionType == "FileCreated"
 | where FileName matches regex @"(?i)(sliver|beacon|implant|payload).*\.exe"
 | where FolderPath has_any ("\\Temp\\", "\\AppData\\", "\\Downloads\\", "\\Public\\")
-| summarize FileDropCount = count() by DeviceName, bin(TimeGenerated, 30m)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName), FileDropCount = count() by DeviceName, bin(TimeGenerated, 30m)
 | where FileDropCount >= 1
-| project Computer = DeviceName, DropTime = TimeGenerated, FileDropCount;
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer = DeviceName, DropTime = TimeGenerated, FileDropCount,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let ProcessExec = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where FileName matches regex @"(?i)sliver.*\.exe"
@@ -284,8 +298,8 @@ FileDrops
     iff(isnotnull(NetCount), 1, 0)
 )
 | where IndicatorCount >= 2
-| project Computer, TimeGenerated = DropTime, FileDropCount, ExecCount, NetCount,
-    IndicatorCount, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer, TimeGenerated = DropTime, FileDropCount, ExecCount, NetCount,
+    IndicatorCount, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "C2 Framework Multi-Indicator Detection",
@@ -300,6 +314,7 @@ FileDrops
 // Confidence: MEDIUM
 // False Positives: Some legitimate unsigned applications
 // Threshold: Unsigned binary with external network connections
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -312,15 +327,16 @@ DeviceProcessEvents
     | where RemoteIPType == "Public"
     | where ActionType == "ConnectionSuccess"
 ) on DeviceName, $left.ProcessId == $right.InitiatingProcessId
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1),
     NetworkConnections = count(),
     RemoteIPs = make_set(RemoteIP),
     RemotePorts = make_set(RemotePort)
     by DeviceName, FileName, FolderPath, SHA256, ProcessCommandLine
 | where NetworkConnections >= 1
 | where FolderPath has_any ("\\Temp\\", "\\AppData\\", "\\Downloads\\", "\\Public\\", "\\ProgramData\\")
-| project TimeGenerated = now(), DeviceName, FileName, FolderPath,
-    ProcessCommandLine, SHA256, NetworkConnections, RemoteIPs, RemotePorts
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = now(), FileName, FolderPath,
+    ProcessCommandLine, SHA256, NetworkConnections, RemoteIPs, RemotePorts,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Unsigned Binary with Network Activity",
@@ -334,14 +350,16 @@ DeviceProcessEvents
 // Purpose: Hunt for known C2 framework process names
 // Confidence: HIGH
 // False Positives: Coordinate with security team for authorized testing
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
 | where FileName matches regex @"(?i)(sliver|cobalt[-_]?strike|beacon|covenant|metasploit|meterpreter|empire|havoc|mythic|brute[-_]?ratel)"
     or ProcessCommandLine matches regex @"(?i)(sliver|beacon|implant|--mtls|--wg|meterpreter)"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    ProcessCommandLine, SHA256, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, SHA256, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Known C2 Framework Detected",
@@ -352,6 +370,7 @@ DeviceProcessEvents
 // ============================================================================
 // ALERT SUMMARY DASHBOARD QUERY
 // Purpose: Aggregate all C2-related detections for SOC dashboard
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let C2FileDetections = DeviceFileEvents
@@ -359,28 +378,32 @@ let C2FileDetections = DeviceFileEvents
 | where ActionType == "FileCreated"
 | where FileName matches regex @"(?i)(sliver|beacon|implant).*\.(exe|dll)"
 | where FolderPath has_any ("\\Temp\\", "\\AppData\\", "\\Downloads\\", "\\Public\\")
-| summarize FileEvents = count() by DeviceName, bin(TimeGenerated, 1h)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    FileEvents = count() by DeviceName, bin(TimeGenerated, 1h)
 | extend DetectionType = "C2 Binary File Drop";
 let C2ProcessDetections = DeviceProcessEvents
 | where TimeGenerated > ago(24h)
 | where FileName matches regex @"(?i)sliver"
     or ProcessCommandLine has_any ("--mtls", "--wg", "--dns", "--beacon")
 | where FolderPath has_any ("\\Temp\\", "\\AppData\\", "\\Downloads\\", "\\Public\\")
-| summarize ProcessEvents = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    ProcessEvents = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
 | extend DetectionType = "C2 Process Execution";
 let C2NetworkDetections = DeviceNetworkEvents
 | where TimeGenerated > ago(24h)
 | where InitiatingProcessFileName matches regex @"(?i)sliver"
-| summarize NetworkEvents = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    NetworkEvents = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
 | extend DetectionType = "C2 Network Activity";
 union
-    (C2FileDetections | project TimeGenerated, Computer = DeviceName, EventCount = FileEvents, DetectionType),
-    (C2ProcessDetections | project TimeGenerated, Computer, EventCount = ProcessEvents, DetectionType),
-    (C2NetworkDetections | project TimeGenerated, Computer, EventCount = NetworkEvents, DetectionType)
-| summarize TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
+    (C2FileDetections | project TimeGenerated, Computer = DeviceName, EventCount = FileEvents, DetectionType, Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    (C2ProcessDetections | project TimeGenerated, Computer, EventCount = ProcessEvents, DetectionType, Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    (C2NetworkDetections | project TimeGenerated, Computer, EventCount = NetworkEvents, DetectionType, Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName)
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
     by Computer, bin(TimeGenerated, 1h)
 | order by TotalEvents desc
-| project TimeGenerated, Computer, TotalEvents, DetectionTypes,
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer, TotalEvents, DetectionTypes,
     Severity = case(TotalEvents >= 10, "Critical", TotalEvents >= 5, "High", "Medium"),
-    ThreatType = "C2 Activity Cluster",
-    MitreAttack = "T1219"
+    ThreatType = "C2 Activity Cluster", MitreAttack = "T1219", InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName

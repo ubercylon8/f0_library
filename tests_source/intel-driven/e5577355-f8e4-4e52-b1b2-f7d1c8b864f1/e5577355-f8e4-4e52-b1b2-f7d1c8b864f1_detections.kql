@@ -116,6 +116,7 @@ SecurityEvent
 // Confidence: MEDIUM
 // False Positives: Firewall management tools, VPN software, security updates
 // Threshold: Non-system process using FwpmFilterAdd with EDR targeting
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceEvents
@@ -135,9 +136,10 @@ DeviceEvents
     ProcessCommandLine has "FwpmSubLayerAdd", "Medium - Custom sublayer creation",
     "Low - Generic WFP operation"
 )
-| project TimeGenerated, DeviceName, InitiatingProcessFileName,
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
     InitiatingProcessCommandLine, ProcessCommandLine, SuspiciousIndicators,
-    InitiatingProcessAccountName
+    InitiatingProcessAccountName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 | extend
     Severity = extract(@"(High|Medium|Low)", 1, SuspiciousIndicators),
     ThreatType = "Suspicious WFP API Usage",
@@ -150,6 +152,7 @@ DeviceEvents
 // Confidence: MEDIUM-HIGH
 // False Positives: Network maintenance, EDR upgrades, endpoint shutdown
 // Threshold: 10+ minutes of missing telemetry from active endpoint
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let timeRange = 1h;
@@ -166,12 +169,14 @@ let EDRProcesses = dynamic([
 let ActiveEndpoints = DeviceProcessEvents
 | where TimeGenerated > ago(timeRange)
 | where FileName in~ (EDRProcesses)
-| summarize LastSeen = max(TimeGenerated) by DeviceName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    LastSeen = max(TimeGenerated) by DeviceName
 | where LastSeen < ago(10m);  // Silent for 10+ minutes
 // Get endpoints with recent activity but no EDR telemetry
 DeviceEvents
 | where TimeGenerated > ago(timeRange)
-| summarize LastActivity = max(TimeGenerated) by DeviceName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    LastActivity = max(TimeGenerated) by DeviceName
 | join kind=inner (ActiveEndpoints) on DeviceName
 | where LastActivity > LastSeen  // System active but EDR silent
 | extend
@@ -183,8 +188,9 @@ DeviceEvents
     ),
     ThreatType = "EDR Telemetry Gap - Potential Network Isolation",
     MitreAttack = "T1562.001"
-| project DeviceName, LastActivity, LastSeen, TelemetryGapMinutes,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, LastActivity, LastSeen, TelemetryGapMinutes,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -193,6 +199,7 @@ DeviceEvents
 // Confidence: MEDIUM
 // False Positives: IT inventory scripts, system monitoring tools
 // Threshold: Single process querying multiple EDR process names
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -218,8 +225,9 @@ DeviceProcessEvents
     iff(ProcessCommandLine has "CortexXDR", 1, 0)
 )
 | where EDRTargetCount >= 2  // Targeting multiple EDR products
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, EDRTargetCount, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    EDRTargetCount, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = case(EDRTargetCount >= 5, "High", EDRTargetCount >= 3, "Medium", "Low"),
     ThreatType = "Security Software Enumeration",
@@ -280,6 +288,7 @@ WFPEvents
 // Confidence: HIGH
 // False Positives: IT administrators managing firewall rules
 // Threshold: Outbound block rule created for security software
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -294,8 +303,9 @@ DeviceProcessEvents
     "CortexXDR", "xagt", "elastic-endpoint",
     "dir=out"  // Outbound blocking
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Firewall Rule Blocking Security Software",
@@ -308,6 +318,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: IT policy changes via GPO
 // Threshold: Any modification to ASR rules outside normal channels
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceRegistryEvents
@@ -317,8 +328,9 @@ DeviceRegistryEvents
     or RegistryKey has "Windows Defender\\Exclusions"
 | where ActionType in ("RegistryValueSet", "RegistryKeyDeleted")
 | where InitiatingProcessFileName !in~ ("MsMpEng.exe", "svchost.exe", "gpupdate.exe")
-| project TimeGenerated, DeviceName, RegistryKey, RegistryValueName,
-    RegistryValueData, ActionType, InitiatingProcessFileName, AccountName
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
+    RegistryValueData, ActionType, InitiatingProcessFileName, InitiatingProcessAccountName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = case(
         RegistryKey has "Real-Time Protection", "Critical",
@@ -334,6 +346,7 @@ DeviceRegistryEvents
 // Purpose: Detect known attack tools (SilentButDeadly, EDRSilencer, etc.)
 // Confidence: HIGH
 // False Positives: Legitimate security testing (coordinate with security team)
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -344,8 +357,9 @@ DeviceProcessEvents
         ""
     )
     or ProcessCommandLine matches regex @"(?i)(silentbutdeadly|edrsilencer|--block-edr|--isolate-av)"
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, SHA256, FolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    SHA256, FolderPath, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Known EDR Evasion Tool Execution",

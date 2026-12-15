@@ -40,6 +40,7 @@
 // False Positives: Legitimate crash dumps of security processes
 //                  (rare, verify with WER reports)
 // Threshold: Any occurrence should be investigated
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -64,17 +65,10 @@ DeviceProcessEvents
     "RepUtils",
     "RepWsc"
 )
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    AccountDomain,
-    ProcessId,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessId,
-    InitiatingProcessParentFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, AccountDomain, ProcessId,
+    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessId, InitiatingProcessParentFileName, InitiatingProcessFolderPath, FileName,
+    FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "Defense Evasion - WerFaultSecure Abuse",
@@ -92,6 +86,7 @@ DeviceProcessEvents
 // False Positives: Legitimate certificate verification tasks
 //                  (review URL and file type)
 // Threshold: Any .exe download should be investigated
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -102,17 +97,10 @@ DeviceProcessEvents
 | extend
     DownloadURL = extract(@"https?://[^\s""']+", 0, ProcessCommandLine),
     TargetFile = extract(@"[A-Za-z]:\\[^\s""']+\.(exe|dll|ps1|bat)", 0, ProcessCommandLine)
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    AccountDomain,
-    ProcessId,
-    ProcessCommandLine,
-    DownloadURL,
-    TargetFile,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, AccountDomain, ProcessId,
+    ProcessCommandLine, DownloadURL, TargetFile, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "Malicious Download via Certutil (LOLBin)",
@@ -129,6 +117,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Legitimate debugging activities, crash dumps
 // Threshold: Suspension > 5 seconds or multiple suspensions
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceEvents
@@ -145,7 +134,7 @@ DeviceEvents
     "CSFalconService.exe",
     "SentinelAgent.exe"
 )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1),
     SuspensionCount = count(),
     FirstSeen = min(TimeGenerated),
     LastSeen = max(TimeGenerated),
@@ -169,6 +158,7 @@ DeviceEvents
 // Confidence: HIGH
 // False Positives: Legitimate WER crash reporting (check context)
 // Threshold: Presence of /h, /pid, /tid, /encfile parameters
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -181,17 +171,10 @@ DeviceProcessEvents
     HasEncFile = ProcessCommandLine has "/encfile",
     TargetPID = extract(@"/pid[:\s]+(\d+)", 1, ProcessCommandLine)
 | where HasPID and HasTID
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    ProcessId,
-    ProcessCommandLine,
-    TargetPID,
-    HasEncFile,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessId
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessId, ProcessCommandLine,
+    TargetPID, HasEncFile, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "WerFaultSecure PPL Abuse",
@@ -208,55 +191,43 @@ DeviceProcessEvents
 // Confidence: VERY HIGH
 // False Positives: Very rare - full chain is highly specific
 // Threshold: Any match indicates active attack
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let WerFaultAbuseEvents = DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName =~ "WerFaultSecure.exe"
 | where ProcessCommandLine has_any ("MsMpEng", "MpDefenderCoreService", "NisSrv", "Sense", "Defender")
-| project
-    WerFaultTime = TimeGenerated,
-    DeviceName,
-    WerFaultAccount = AccountName,
-    WerFaultCommand = ProcessCommandLine,
-    WerFaultPID = ProcessId;
+| project WerFaultTime = TimeGenerated, DeviceName, WerFaultAccount = AccountName,
+    WerFaultCommand = ProcessCommandLine, WerFaultPID = ProcessId, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 let CertutilDownloads = DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName =~ "certutil.exe"
 | where ProcessCommandLine has_any ("-urlfetch", "-urlcache", "-verifyctl")
 | where ProcessCommandLine has_any (".exe", ".dll")
-| project
-    CertutilTime = TimeGenerated,
-    DeviceName,
-    CertutilAccount = AccountName,
-    CertutilCommand = ProcessCommandLine;
+| project CertutilTime = TimeGenerated, DeviceName, CertutilAccount = AccountName,
+    CertutilCommand = ProcessCommandLine, Timestamp, DeviceId, ReportId, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 let EDRFreezeExecution = DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName =~ "EDR-Freeze.exe" or ProcessCommandLine has "EDR-Freeze"
-| project
-    EDRFreezeTime = TimeGenerated,
-    DeviceName,
-    EDRFreezeAccount = AccountName,
-    EDRFreezeCommand = ProcessCommandLine;
+| project EDRFreezeTime = TimeGenerated, DeviceName, EDRFreezeAccount = AccountName,
+    EDRFreezeCommand = ProcessCommandLine, Timestamp, DeviceId, ReportId, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 WerFaultAbuseEvents
 | join kind=leftouter (CertutilDownloads) on DeviceName
 | join kind=leftouter (EDRFreezeExecution) on DeviceName
 | where (CertutilTime between (WerFaultTime .. (WerFaultTime + 120s)))
     or (EDRFreezeTime between ((WerFaultTime - 30s) .. WerFaultTime))
-| project
-    TimeGenerated = WerFaultTime,
-    DeviceName,
-    WerFaultAccount,
-    WerFaultCommand,
-    CertutilTime,
-    CertutilCommand,
-    EDRFreezeTime,
-    EDRFreezeCommand,
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = WerFaultTime, WerFaultAccount,
+    WerFaultCommand, CertutilTime, CertutilCommand, EDRFreezeTime, EDRFreezeCommand,
     TimeDeltaCertutil = datetime_diff('second', CertutilTime, WerFaultTime),
-    TimeDeltaEDRFreeze = datetime_diff('second', WerFaultTime, EDRFreezeTime)
+    TimeDeltaEDRFreeze = datetime_diff('second', WerFaultTime, EDRFreezeTime),
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "EDR-Freeze Attack Chain Detected",
@@ -273,6 +244,7 @@ WerFaultAbuseEvents
 // Confidence: MEDIUM
 // False Positives: Legitimate software installations, updates
 // Threshold: Review context and initiating process
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -289,17 +261,9 @@ DeviceFileEvents
 // Focus on suspicious process lineage
 | where InitiatingProcessFileName in~ ("cmd.exe", "powershell.exe", "certutil.exe", "bitsadmin.exe", "curl.exe", "wget.exe")
     or InitiatingProcessParentFileName in~ ("cmd.exe", "powershell.exe")
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    FolderPath,
-    SHA256,
-    FileSize,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessFolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, SHA256, FileSize, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "Suspicious File Staging",
@@ -316,21 +280,15 @@ DeviceFileEvents
 // Confidence: HIGH
 // False Positives: Rare - legitimate PPL creation is system-only
 // Threshold: Any non-system PPL creation attempt
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
 | where ProcessCommandLine has_any ("CreateProcessAsPPL", "WinTCB", "ProtectionLevel", "PsProtectedSigner")
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    ProcessId,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessFolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessId,
+    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "PPL Process Creation Attempt",
@@ -347,23 +305,17 @@ DeviceProcessEvents
 // Confidence: CRITICAL
 // False Positives: System updates, legitimate maintenance
 // Threshold: Any occurrence during non-maintenance windows
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
 | where FileName in~ ("MsMpEng.exe", "MpDefenderCoreService.exe", "NisSrv.exe", "SecurityHealthService.exe")
 | where ActionType in ("ProcessTerminated", "ProcessSuspended")
-| project
-    TimeGenerated,
-    DeviceName,
-    ActionType,
-    FileName,
-    ProcessId,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    InitiatingProcessId,
-    InitiatingProcessParentFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, FileName, ProcessId,
+    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessId, InitiatingProcessParentFileName, InitiatingProcessFolderPath, FolderPath,
+    SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Defender Process Termination/Suspension",
@@ -380,6 +332,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Developers downloading legitimate tools
 // Threshold: Downloads of executable content
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceNetworkEvents
@@ -395,15 +348,9 @@ DeviceNetworkEvents
     "transfer.sh"
 )
 | where RemoteUrl has_any (".exe", ".dll", ".ps1", ".bat", "Seatbelt", "SharpCollection", "Mimikatz", "Rubeus")
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    RemoteUrl,
-    RemoteIP,
-    RemotePort
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, RemoteUrl, RemoteIP, RemotePort,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Malicious Download via LOLBin",
@@ -420,6 +367,7 @@ DeviceNetworkEvents
 // Confidence: CRITICAL
 // False Positives: Very rare when multiple indicators present
 // Threshold: 2+ indicators within 5-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -439,7 +387,7 @@ DeviceProcessEvents
     FileName has "Seatbelt", "Seatbelt_Tool",
     "Unknown"
 )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     EventCount = count(),
     IndicatorTypes = make_set(IndicatorType),
     FileNames = make_set(FileName),
@@ -449,14 +397,9 @@ DeviceProcessEvents
     by DeviceName, AccountName, bin(TimeGenerated, 5m)
 | where EventCount >= 2
 | extend TimeWindowSec = datetime_diff('second', LastEvent, FirstEvent)
-| project
-    TimeGenerated = FirstEvent,
-    DeviceName,
-    AccountName,
-    EventCount,
-    IndicatorTypes,
-    FileNames,
-    TimeWindowSec
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = FirstEvent, AccountName,
+    EventCount, IndicatorTypes, FileNames, TimeWindowSec, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Multiple Defense Evasion Indicators",
@@ -472,6 +415,7 @@ DeviceProcessEvents
 // Confidence: CRITICAL
 // False Positives: Authorized security testing (verify with F0RT1KA logs)
 // Threshold: Any detection indicates attack or test
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 union
@@ -489,16 +433,9 @@ union
     | where FileName =~ "EDR-Freeze.exe"
     | extend EventType = ActionType
 )
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    EventType,
-    FileName,
-    FolderPath,
-    ProcessCommandLine,
-    SHA256,
-    InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, EventType, FileName, FolderPath,
+    ProcessCommandLine, SHA256, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "EDR-Freeze Tool Detected",
@@ -515,6 +452,7 @@ union
 // Confidence: HIGH
 // False Positives: Legitimate crash reporting (verify dump location)
 // Threshold: Dumps of security processes in non-standard locations
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -524,15 +462,9 @@ DeviceFileEvents
 | where FileName endswith ".dmp" or FileName endswith ".hdmp" or FileName endswith ".mdmp"
 | where FileName has_any ("MsMpEng", "MpDefenderCoreService", "NisSrv", "Sense", "Defender")
     or FolderPath !startswith @"C:\ProgramData\Microsoft\Windows\WER\"
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    FolderPath,
-    FileSize,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, FileSize, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Suspicious Memory Dump of Security Process",
@@ -549,6 +481,7 @@ DeviceFileEvents
 // Confidence: HIGH
 // False Positives: Complex debugging scenarios
 // Threshold: Suspension chains involving security processes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -561,15 +494,11 @@ DeviceProcessEvents
     | where FileName in~ ("MsMpEng.exe", "MpDefenderCoreService.exe", "NisSrv.exe")
 ) on DeviceName
 | where TimeGenerated1 between (TimeGenerated .. (TimeGenerated + 30s))
-| project
-    WerFaultCreation = TimeGenerated,
-    SuspensionEvent = TimeGenerated1,
-    DeviceName,
-    AccountName,
-    WerFaultPID = ProcessId,
-    WerFaultCommand = ProcessCommandLine,
-    SuspendedProcess = FileName1,
-    TimeDelta = datetime_diff('second', TimeGenerated1, TimeGenerated)
+| project Timestamp, DeviceId, ReportId, DeviceName, WerFaultCreation = TimeGenerated,
+    SuspensionEvent = TimeGenerated1, AccountName, WerFaultPID = ProcessId,
+    WerFaultCommand = ProcessCommandLine, SuspendedProcess = FileName1,
+    TimeDelta = datetime_diff('second', TimeGenerated1, TimeGenerated), InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "WerFault-Based Process Suspension Chain",
@@ -586,6 +515,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Authorized red team engagements
 // Threshold: Any detection indicates compromise or test
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 union
@@ -608,14 +538,9 @@ union
     | where RemoteUrl has "Seatbelt" or RemoteUrl has "SharpCollection"
     | extend EventType = "Download"
 )
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    EventType,
-    FileName,
-    ProcessCommandLine,
-    RemoteUrl
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, EventType, FileName,
+    ProcessCommandLine, RemoteUrl, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "Seatbelt Reconnaissance Tool",
@@ -632,6 +557,7 @@ union
 // Confidence: AGGREGATION
 // False Positives: N/A - summary query
 // Threshold: N/A
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let TimeWindow = ago(7d);
@@ -665,7 +591,7 @@ union
         and FileName endswith ".exe"
     | extend Category = "Suspicious Directory Staging", Severity = "Medium"
 )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     TotalEvents = count(),
     AffectedDevices = dcount(DeviceName),
     AffectedAccounts = dcount(AccountName),

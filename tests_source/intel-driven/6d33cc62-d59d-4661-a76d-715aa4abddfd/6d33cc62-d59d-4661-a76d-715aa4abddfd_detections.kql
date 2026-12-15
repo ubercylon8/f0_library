@@ -24,6 +24,7 @@
 //          and the AI-host list to your environment.
 // False Positives: Approved AI integrations, dev tooling (VS Code + Copilot),
 //                  vendor SDKs on sanctioned hosts — allowlist these.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let aiVendorDomains = dynamic([
     "api.openai.com", "chatgpt.com", "openai.com",
@@ -38,10 +39,9 @@ DeviceNetworkEvents
 | where Timestamp > ago(1h)
 | where RemoteUrl has_any (aiVendorDomains) or RemoteUrl has_any ("openai", "anthropic", "githubcopilot", "generativelanguage")
 | where InitiatingProcessFileName !in~ (sanctionedProcesses)
-| project Timestamp, DeviceName, AccountName,
-    InitiatingProcessFileName, InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine, InitiatingProcessSHA256,
-    RemoteUrl, RemoteIP, RemotePort
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessCommandLine,
+    InitiatingProcessSHA256, RemoteUrl, RemoteIP, RemotePort, InitiatingProcessParentFileName
 | extend Severity = "High", ThreatType = "Shadow-AI PII Egress", Technique = "T1567"
 
 
@@ -53,6 +53,7 @@ DeviceNetworkEvents
 //          shadow-AI helper uses to harvest OpenAI/Anthropic/Gemini keys.
 // False Positives: Backup agents, secret scanners (gitleaks/trufflehog on CI),
 //                  legitimate config-management tooling — allowlist by process.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where Timestamp > ago(1h)
@@ -61,7 +62,8 @@ DeviceFileEvents
                       ".bash_history", ".zsh_history", ".netrc", "config.json")
     or FolderPath has_any (@"\.aws", @"\.config\openai", @"\.config\anthropic",
                            @"\github-copilot", @"\.continue", @"\.ollama")
-| summarize SecretStoresTouched = dcount(FolderPath), Files = make_set(FolderPath, 25),
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    SecretStoresTouched = dcount(FolderPath), Files = make_set(FolderPath, 25),
             FirstSeen = min(Timestamp), LastSeen = max(Timestamp)
     by DeviceName, InitiatingProcessFileName, InitiatingProcessSHA256, InitiatingProcessCommandLine
 | where SecretStoresTouched >= 3 and (LastSeen - FirstSeen) < 2m
@@ -76,6 +78,7 @@ DeviceFileEvents
 //          of a shadow-AI harvester/paster being staged on the host.
 // False Positives: Legitimately-developed AI integration code — correlate with
 //                  the author process and code-repo provenance.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where Timestamp > ago(1h)
@@ -83,8 +86,9 @@ DeviceProcessEvents
         "generativelanguage.googleapis.com", "api.githubcopilot.com")
 | where ProcessCommandLine has_any ("os.environ", "getenv", "OPENAI_API_KEY",
         "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "harvest")
-| project Timestamp, DeviceName, AccountName, ProcessCommandLine,
-    InitiatingProcessFileName, FolderPath, SHA256
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, FolderPath, SHA256, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, SHA1
 | extend Severity = "Medium", ThreatType = "Shadow-AI Tool Staging", Technique = "T1119"
 
 

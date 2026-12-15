@@ -24,6 +24,7 @@
 //   - IIS application pool recycle scripts
 //   - Tune by excluding known-good parent/child pairs in your environment
 // Threshold: Any single occurrence warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
@@ -48,17 +49,9 @@ DeviceProcessEvents
     ThreatType = "WebshellExecution",
     MitreAttack = "T1190",
     Description = "Web server process spawned a command interpreter - potential webshell execution"
-| project
-    TimeGenerated,
-    DeviceName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    FileName,
-    ProcessCommandLine,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, FileName, ProcessCommandLine, AccountName, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -75,12 +68,13 @@ DeviceProcessEvents
 //   - IT operations tooling that collects system state
 //   - Tune by excluding known service accounts and scheduled task contexts
 // Threshold: 3 or more distinct discovery commands within 2 minutes from the same device
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let ReconCommands = dynamic(["whoami", "hostname", "ipconfig", "systeminfo", "netstat", "tasklist", "net", "arp", "route", "nltest", "dsquery"]);
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
 | where FileName in~ (ReconCommands) or ProcessCommandLine has_any (ReconCommands)
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     CommandCount = dcount(FileName),
     CommandsExecuted = make_set(FileName),
     FirstSeen = min(TimeGenerated),
@@ -95,18 +89,10 @@ DeviceProcessEvents
     ThreatType = "WebshellReconnaissance",
     MitreAttack = "T1059.003",
     Description = "Multiple reconnaissance commands executed in a short window - webshell discovery pattern"
-| project
-    TimeGenerated,
-    DeviceName,
-    CommandCount,
-    CommandsExecuted,
-    TimeWindowSeconds,
-    ParentProcesses,
-    AccountNames,
-    Severity,
-    ThreatType,
-    MitreAttack,
-    Description
+| project Timestamp, DeviceId, ReportId, DeviceName, CommandCount, CommandsExecuted,
+    TimeWindowSeconds, ParentProcesses, AccountNames, Severity, ThreatType, MitreAttack,
+    Description, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -122,6 +108,7 @@ DeviceProcessEvents
 //   - Privilege escalation detection tools running whoami checks
 //   - Tune by excluding known administrator workstations and SIEM agent accounts
 // Threshold: Execution from non-interactive sessions or with suspicious parent processes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
@@ -133,18 +120,10 @@ DeviceProcessEvents
     Severity = iff(InitiatingProcessFileName in~ ("w3wp.exe", "httpd.exe", "tomcat.exe", "java.exe", "php.exe"), "High", "Medium"),
     ThreatType = "PrivilegeEnumeration",
     MitreAttack = "T1059.003"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    AccountName,
-    IsWebServerParent,
-    IsShellParent,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, AccountName, IsWebServerParent, IsShellParent, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName,
+    FolderPath, SHA1
 
 
 // ============================================================
@@ -160,6 +139,7 @@ DeviceProcessEvents
 //   - Incident response collection scripts
 //   - Tune by adding exclusions for known automation service accounts
 // Threshold: 4+ unique discovery commands within 60-second window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let DiscoveryCommands = datatable(CmdName:string, CmdDesc:string)
 [
@@ -176,7 +156,7 @@ let DiscoveryCommands = datatable(CmdName:string, CmdDesc:string)
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
 | join kind=inner DiscoveryCommands on $left.FileName == $right.CmdName
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     UniqueCommands = dcount(FileName),
     CommandList = make_set(FileName),
     EarliestCmd = min(TimeGenerated),
@@ -190,18 +170,10 @@ DeviceProcessEvents
     ThreatType = "WebshellReconnaissanceChain",
     MitreAttack = "T1059.003",
     Description = strcat("Webshell-like reconnaissance chain: ", tostring(UniqueCommands), " commands in ", tostring(datetime_diff('second', LatestCmd, EarliestCmd)), "s")
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    UniqueCommands,
-    CommandList,
-    SpanSeconds,
-    ParentList,
-    Severity,
-    ThreatType,
-    MitreAttack,
-    Description
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, UniqueCommands, CommandList,
+    SpanSeconds, ParentList, Severity, ThreatType, MitreAttack, Description,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -217,6 +189,7 @@ DeviceProcessEvents
 //   - License validation calls from server-side software
 //   - Tune by whitelisting known legitimate external endpoints per application
 // Threshold: Any outbound connection from web server worker process to external IP
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(24h)
@@ -239,20 +212,10 @@ DeviceNetworkEvents
     ThreatType = "WebshellC2Callback",
     MitreAttack = "T1190",
     Description = "Web server worker process initiated outbound network connection - potential C2 callback"
-| project
-    TimeGenerated,
-    DeviceName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    RemoteIP,
-    RemoteUrl,
-    RemotePort,
-    Protocol,
-    AccountName,
-    Severity,
-    ThreatType,
-    MitreAttack,
-    Description
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, RemoteIP, RemoteUrl, RemotePort, Protocol,
+    InitiatingProcessAccountName, Severity, ThreatType, MitreAttack, Description,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -267,6 +230,7 @@ DeviceNetworkEvents
 //   - SIEM log collection scripts
 //   - Tune by excluding known inventory management service accounts
 // Threshold: Execution under SYSTEM or network logon session
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
@@ -280,19 +244,10 @@ DeviceProcessEvents
     Severity = iff(IsWebServerParent, "High", "Medium"),
     ThreatType = "SuspiciousSystemInfoCollection",
     MitreAttack = "T1059.003"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    AccountName,
-    IsWebServerParent,
-    IsScriptHost,
-    IsServiceAccount,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, AccountName, IsWebServerParent, IsScriptHost, IsServiceAccount,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 
 
 // ============================================================
@@ -308,6 +263,7 @@ DeviceProcessEvents
 //   - Security tools collecting connection state
 //   - Tune by excluding monitoring service accounts
 // Threshold: When combined with other discovery commands within the same session
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(24h)
@@ -319,17 +275,9 @@ DeviceProcessEvents
     Severity = iff(InitiatingProcessFileName in~ ("w3wp.exe", "httpd.exe", "tomcat.exe"), "High", "Low"),
     ThreatType = "NetworkEnumeration",
     MitreAttack = "T1059.003"
-| project
-    TimeGenerated,
-    DeviceName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    AccountName,
-    IsWebServerParent,
-    HasAnFlag,
-    Severity,
-    ThreatType,
-    MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, ProcessCommandLine, InitiatingProcessFileName,
+    AccountName, IsWebServerParent, HasAnFlag, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -346,6 +294,7 @@ DeviceProcessEvents
 //   - Possible with poorly written monitoring agents that run discovery + call home
 //   - Investigate all matches
 // Threshold: Any match warrants immediate investigation (Critical)
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let LookbackWindow = 10m;
 let ReconProcs = DeviceProcessEvents
@@ -357,7 +306,8 @@ let NetworkCallbacks = DeviceNetworkEvents
     | where TimeGenerated > ago(24h)
     | where not(ipv4_is_private(RemoteIP))
     | where RemotePort in (80, 443, 8080, 8443)
-    | summarize CallbackCount = count(), Destinations = make_set(RemoteUrl), FirstCallback = min(TimeGenerated)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+        CallbackCount = count(), Destinations = make_set(RemoteUrl), FirstCallback = min(TimeGenerated)
         by DeviceName, bin(TimeGenerated, LookbackWindow);
 ReconProcs
 | join kind=inner NetworkCallbacks on DeviceName, TimeGenerated
@@ -367,16 +317,6 @@ ReconProcs
     ThreatType = "WebshellPostExploitation",
     MitreAttack = "T1190, T1059.003",
     Description = strcat("CRITICAL: Webshell activity pattern - ", tostring(ReconCount), " recon commands + outbound callback to ", tostring(array_length(Destinations)), " destinations")
-| project
-    TimeGenerated,
-    DeviceName,
-    ReconCount,
-    ReconCmds,
-    FirstRecon,
-    CallbackCount,
-    Destinations,
-    FirstCallback,
-    Severity,
-    ThreatType,
-    MitreAttack,
-    Description
+| project Timestamp, DeviceId, ReportId, DeviceName, ReconCount, ReconCmds, FirstRecon,
+    CallbackCount, Destinations, FirstCallback, Severity, ThreatType, MitreAttack, Description,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

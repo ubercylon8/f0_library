@@ -27,6 +27,7 @@
 //                  sysadmin diagnostics. Tune by excluding known IT parent processes.
 // Threshold: Alert on 2+ occurrences from same host within 10 minutes if
 //            parent process is not a known management binary.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "sc.exe"
@@ -37,9 +38,9 @@ DeviceProcessEvents
     ThreatType = "RDP-Reconnaissance",
     MitreAttack = "T1021.001",
     TestID = "c9f5d0e3-8a4b-5f2c-9d6e-3b4c5d6e7f03"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, ProcessCommandLine, FileName,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, FileName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -54,6 +55,7 @@ DeviceProcessEvents
 //                  automated compliance scanning.
 // Threshold: Single occurrence outside business hours from non-admin accounts
 //            warrants investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "reg.exe"
@@ -71,9 +73,9 @@ DeviceProcessEvents
     ThreatType = "RDP-Reconnaissance",
     MitreAttack = "T1021.001",
     TestID = "c9f5d0e3-8a4b-5f2c-9d6e-3b4c5d6e7f03"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ProcessCommandLine, FileName,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ProcessCommandLine, FileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -89,6 +91,7 @@ DeviceProcessEvents
 //                  terminal server capacity monitoring scripts.
 // Threshold: High confidence when qwinsta is spawned by a non-standard parent
 //            (not explorer.exe, mmc.exe, or known management tools).
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "qwinsta.exe"
@@ -102,9 +105,10 @@ DeviceProcessEvents
     ThreatType = "RDP-Session-Enumeration",
     MitreAttack = "T1021.001",
     TestID = "c9f5d0e3-8a4b-5f2c-9d6e-3b4c5d6e7f03"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, ProcessCommandLine, FileName,
-          SuspiciousParent, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, FileName, SuspiciousParent, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 
 
 // ============================================================
@@ -120,6 +124,7 @@ DeviceProcessEvents
 //                  automated deployment tooling. /list is lower fidelity than /add.
 // Threshold: cmdkey /add with explicit username and password arguments is
 //            high-confidence malicious activity.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "cmdkey.exe"
@@ -138,9 +143,10 @@ DeviceProcessEvents
     ThreatType = "Credential-Manager-Manipulation",
     MitreAttack = "T1555.004",
     TestID = "c9f5d0e3-8a4b-5f2c-9d6e-3b4c5d6e7f03"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ProcessCommandLine, FileName, IsCredentialAdd, IsCredentialList,
-          HasExplicitPassword, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ProcessCommandLine, FileName, IsCredentialAdd, IsCredentialList, HasExplicitPassword, Severity,
+    ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 
 
 // ============================================================
@@ -155,6 +161,7 @@ DeviceProcessEvents
 // False Positives: Legitimate red team exercises (coordinate with blue team).
 //                  Almost no legitimate administrative use case.
 // Threshold: Any single execution warrants immediate investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "SharpRDP.exe"
@@ -164,9 +171,9 @@ DeviceProcessEvents
     ThreatType = "RDP-Offensive-Tool",
     MitreAttack = "T1021.001",
     TestID = "c9f5d0e3-8a4b-5f2c-9d6e-3b4c5d6e7f03"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ProcessCommandLine, FileName,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ProcessCommandLine, FileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -181,6 +188,7 @@ DeviceProcessEvents
 // False Positives: System administrators enabling RDP via GPO or scripts,
 //                  VDI provisioning workflows.
 // Threshold: Single occurrence outside documented change windows is high-priority.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | where ActionType in ("RegistryValueSet", "RegistryKeyCreated")
@@ -197,9 +205,10 @@ DeviceRegistryEvents
     ThreatType = "RDP-Configuration-Change",
     MitreAttack = "T1021.001",
     TestID = "c9f5d0e3-8a4b-5f2c-9d6e-3b4c5d6e7f03"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          RegistryKey, RegistryValueName, RegistryValueData,
-          IsRDPEnable, IsNLADisable, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, RegistryKey, RegistryValueName, RegistryValueData, IsRDPEnable,
+    IsNLADisable, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -215,6 +224,7 @@ DeviceRegistryEvents
 //                  without additional context filtering.
 // Threshold: Correlate with preceding RDP recon activity (Queries 1-4) from
 //            same source IP for higher confidence.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where ActionType == "InboundConnectionAccepted"
@@ -226,9 +236,9 @@ DeviceNetworkEvents
     ThreatType = "RDP-Network-Activity",
     MitreAttack = "T1021.001",
     TestID = "c9f5d0e3-8a4b-5f2c-9d6e-3b4c5d6e7f03"
-| project TimeGenerated, DeviceName, LocalIP, LocalPort, RemoteIP, RemotePort,
-          InitiatingProcessFileName, ActionType,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, LocalIP, LocalPort, RemoteIP, RemotePort,
+    InitiatingProcessFileName, ActionType, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -245,6 +255,7 @@ DeviceNetworkEvents
 //                  audit tool hashes from InitiatingProcessSHA256.
 // Threshold: 3+ distinct indicators from the list within 30 minutes on the
 //            same device warrants immediate triage.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let RDPReconWindow = 30min;
 let RDPReconEvents =
@@ -264,7 +275,7 @@ let RDPReconEvents =
         "Unknown"
       );
 RDPReconEvents
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     DistinctIndicators = dcount(IndicatorType),
     IndicatorList = make_set(IndicatorType),
     EventCount = count(),
@@ -279,6 +290,7 @@ RDPReconEvents
     ThreatType = "RDP-LateralMovement-Chain",
     MitreAttack = "T1021.001, T1555.004",
     TestID = "c9f5d0e3-8a4b-5f2c-9d6e-3b4c5d6e7f03"
-| project FirstSeen, LastSeen, DeviceName, DistinctIndicators, IndicatorList,
-          EventCount, Accounts, CommandLines,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FirstSeen, LastSeen, DistinctIndicators,
+    IndicatorList, EventCount, Accounts, CommandLines, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1

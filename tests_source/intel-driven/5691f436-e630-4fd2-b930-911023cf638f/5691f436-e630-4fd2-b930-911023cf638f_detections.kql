@@ -18,6 +18,7 @@
 // False Positives: Legitimate IIS module installations by administrators,
 //                  software deployments that install IIS modules
 // Threshold: Any single event warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -32,9 +33,9 @@ DeviceFileEvents
     or (FileName has_any ("Cache", "Http", "Proxy", "WebModule") and FileName endswith ".dll"
         and FolderPath !has "Windows\\System32\\inetsrv")
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName, FolderPath,
     FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    InitiatingProcessAccountName
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "IIS Backdoor Deployment",
@@ -50,14 +51,15 @@ DeviceFileEvents
 // False Positives: Legitimate IIS administration, software deployment
 //                  automation that registers IIS modules
 // Threshold: Any module installation outside change windows
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName =~ "appcmd.exe"
 | where ProcessCommandLine has "install" and ProcessCommandLine has "module"
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName,
-    InitiatingProcessCommandLine, InitiatingProcessAccountName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "IIS Module Installation via LOLBin",
@@ -73,16 +75,17 @@ DeviceProcessEvents
 // False Positives: Legitimate password filter installations (rare),
 //                  enterprise password policy enforcement tools
 // Threshold: Any modification is suspicious - legitimate changes are extremely rare
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | where TimeGenerated > ago(1h)
 | where ActionType in ("RegistryValueSet", "RegistryKeyCreated")
 | where RegistryKey has_all ("SYSTEM", "CurrentControlSet", "Control", "Lsa")
 | where RegistryValueName =~ "Notification Packages"
-| project TimeGenerated, DeviceName, AccountName, RegistryKey,
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, RegistryKey,
     RegistryValueName, RegistryValueData, RegistryValueType,
     InitiatingProcessFileName, InitiatingProcessCommandLine,
-    InitiatingProcessAccountName
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "Credential Interception via Password Filter",
@@ -98,6 +101,7 @@ DeviceRegistryEvents
 // False Positives: Legitimate password filter DLL deployments,
 //                  enterprise password policy software
 // Threshold: Correlate with registry modification for high confidence
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -108,8 +112,9 @@ DeviceFileEvents
     or FolderPath has_all ("Windows", "System32") and FileName !in~ (
         "rassfm.dll", "scecli.dll", "FVENOTIFY.dll", "kdcsvc.dll"
     )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "Password Filter DLL Deployment",
@@ -125,14 +130,16 @@ DeviceFileEvents
 // False Positives: Legitimate EWS-based applications, migration tools,
 //                  monitoring solutions that access mailboxes
 // Threshold: Service accounts accessing EWS with automated patterns
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
 | where RemoteUrl has_any ("/ews/exchange.asmx", "/EWS/Exchange.asmx", "/owa/auth/")
 | where InitiatingProcessFileName !in~ ("w3wp.exe", "MSExchangeServiceHost.exe",
     "Microsoft.Exchange.ServiceHost.exe", "outlook.exe", "OUTLOOK.EXE")
-| project TimeGenerated, DeviceName, AccountName, RemoteUrl, RemoteIP, RemotePort,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, RemoteUrl,
+    RemoteIP, RemotePort, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Email-Based C2 Channel",
@@ -148,6 +155,7 @@ DeviceNetworkEvents
 // False Positives: Legitimate Exchange management scripts,
 //                  authorized monitoring solutions
 // Threshold: Any script with Exchange C2 indicators
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -155,8 +163,9 @@ DeviceFileEvents
 | where FileName endswith ".ps1"
 | where FileName has_any ("Exchange", "PowerExchange", "Mailbox", "EWS")
     or FolderPath has_any ("exchange", "ews", "mailbox")
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Exchange C2 Script Deployment",
@@ -172,6 +181,7 @@ DeviceFileEvents
 // False Positives: Legitimate Exchange administration scripts,
 //                  automated mailbox monitoring
 // Threshold: PowerShell invoking EWS outside of expected admin tasks
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -181,9 +191,9 @@ DeviceProcessEvents
     "EWS", "Get-MailboxMessage", "Search-Mailbox",
     "MailboxSearch", "FindItems", "Subject -match"
 )
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    InitiatingProcessAccountName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "Exchange API Abuse via PowerShell",
@@ -199,6 +209,7 @@ DeviceProcessEvents
 // False Positives: Legitimate backup operations, scheduled archiving tasks,
 //                  software builds
 // Threshold: Compression activity on sensitive file types or in staging dirs
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -210,8 +221,9 @@ DeviceFileEvents
     // Or archive created alongside sensitive file types
     or FolderPath has_any ("staging", "exfil", "temp", "collect")
 )
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName, FolderPath,
+    FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "Data Staging for Exfiltration",
@@ -226,6 +238,7 @@ DeviceFileEvents
 //          hosts that are not designated mail servers
 // False Positives: Hosts running legitimate mail relay or notification services
 // Threshold: Any SMTP connection from non-mail infrastructure
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
@@ -233,8 +246,9 @@ DeviceNetworkEvents
 | where ActionType in ("ConnectionSuccess", "ConnectionAttempt")
 // Exclude known mail servers
 | where DeviceName !has_any ("mail", "exchange", "smtp", "mx")
-| project TimeGenerated, DeviceName, AccountName, RemoteIP, RemotePort,
-    RemoteUrl, InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, RemoteIP, RemotePort, RemoteUrl,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Exfiltration via Email Protocol",
@@ -297,6 +311,7 @@ EmailEvents
 //          password harvest data, indicating credential theft output
 // False Positives: Security tools that generate test credential reports
 // Threshold: Any credential-related file creation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -304,8 +319,9 @@ DeviceFileEvents
 | where FileName has_any ("credential", "password", "cred_dump", "captured_cred",
     "hash_dump", "ntds", "sam_dump", "lsass_dump", "secretsdump")
 | where FileName endswith_any (".log", ".txt", ".csv", ".dat", ".dmp")
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName, FolderPath,
+    FileSizeBytes, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Credential Data Staging",
@@ -320,6 +336,7 @@ DeviceFileEvents
 //          for high-confidence composite detection
 // False Positives: Extremely rare - requires 3 independent indicators
 // Threshold: Match of 3+ indicators on same host within 2 hours
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let IISBackdoor = DeviceFileEvents
 | where TimeGenerated > ago(2h)
@@ -327,25 +344,28 @@ let IISBackdoor = DeviceFileEvents
 | where FileName endswith ".dll"
 | where FileName in~ ("CacheHttp.dll", "HttpProxy.dll", "IISModule.dll", "WebCache.dll")
     or FolderPath has "inetsrv"
-| distinct DeviceName, AccountName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1) by DeviceName, InitiatingProcessAccountName;
 let LSAModification = DeviceRegistryEvents
 | where TimeGenerated > ago(2h)
 | where RegistryKey has_all ("SYSTEM", "CurrentControlSet", "Control", "Lsa")
 | where RegistryValueName =~ "Notification Packages"
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 let DataExfil = DeviceFileEvents
 | where TimeGenerated > ago(2h)
 | where ActionType == "FileCreated"
 | where FileName endswith_any (".zip", ".eml")
-| summarize FileCount = count() by DeviceName, AccountName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    FileCount = count() by DeviceName, InitiatingProcessAccountName
 | where FileCount > 5
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 IISBackdoor
-| join kind=inner (LSAModification) on DeviceName, AccountName
-| join kind=inner (DataExfil) on DeviceName, AccountName
+| join kind=inner (LSAModification) on DeviceName, InitiatingProcessAccountName
+| join kind=inner (DataExfil) on DeviceName, InitiatingProcessAccountName
 | extend
     Severity = "Critical",
     ThreatType = "APT34 Exchange Weaponization Kill Chain",
     MitreAttack = "T1505.003, T1556.002, T1048.003",
     Detection = "APT34 Multi-Technique Correlation (IIS Backdoor + LSA Modification + Data Exfiltration)"
-| project DeviceName, AccountName, Severity, ThreatType, MitreAttack, Detection
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, Severity,
+    ThreatType, MitreAttack, Detection, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1

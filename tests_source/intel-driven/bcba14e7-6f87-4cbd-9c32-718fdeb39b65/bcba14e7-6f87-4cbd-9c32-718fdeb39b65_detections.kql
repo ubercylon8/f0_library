@@ -12,20 +12,14 @@
 // Confidence: High
 // False Positives: None expected - tool name is specific
 // Threshold: Alert on any occurrence
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
 | where FileName =~ "EDRSilencer.exe"
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    ProcessId,
-    InitiatingProcessId
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, ProcessId, InitiatingProcessId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Defense Evasion - EDRSilencer Execution",
@@ -40,19 +34,15 @@ DeviceProcessEvents
 // Confidence: High
 // False Positives: None expected - specific command pattern
 // Threshold: Alert on any occurrence
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
 | where ProcessCommandLine has_all ("EDRSilencer", "blockedr")
     or ProcessCommandLine has_all ("edrsilencer", "blockedr")
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Defense Evasion - EDR Blocking Attempt",
@@ -67,6 +57,7 @@ DeviceProcessEvents
 // Confidence: Medium
 // False Positives: Legitimate network administration tools
 // Threshold: Correlate with other indicators
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -78,13 +69,9 @@ DeviceProcessEvents
     "fwpuclnt"
 )
 | where FileName !in~ ("netsh.exe", "svchost.exe", "services.exe")
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "Defense Evasion - WFP Filter Manipulation",
@@ -99,6 +86,7 @@ DeviceProcessEvents
 // Confidence: Medium
 // False Positives: Legitimate firewall management tools, VPN clients
 // Threshold: Correlate with process behavior and location
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceImageLoadEvents
@@ -106,13 +94,9 @@ DeviceImageLoadEvents
 | where InitiatingProcessFolderPath !startswith "C:\\Windows\\System32"
 | where InitiatingProcessFolderPath !startswith "C:\\Program Files"
 | where InitiatingProcessFolderPath !startswith "C:\\Program Files (x86)"
-| project
-    TimeGenerated,
-    DeviceName,
-    FileName,
-    InitiatingProcessFileName,
-    InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessCommandLine, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "Defense Evasion - WFP Library Load from Suspicious Location",
@@ -127,6 +111,7 @@ DeviceImageLoadEvents
 // Confidence: Medium
 // False Positives: Legitimate security tools with similar naming
 // Threshold: Alert on detection and correlate with other EDR-related activity
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -135,15 +120,9 @@ DeviceFileEvents
 | where FileName endswith ".exe" or FileName endswith ".dll"
 | where FileName has_any ("EDRSilencer", "EDRKiller", "blockEDR", "WFP", "Silencer", "EDRBlock")
     or FileName has_any ("Defender", "Sentinel", "CrowdStrike", "Falcon", "Carbon")
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    FolderPath,
-    SHA256,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, SHA256, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = case(
         FileName has_any ("EDRSilencer", "EDRKiller", "blockEDR"), "High",
@@ -161,6 +140,7 @@ DeviceFileEvents
 // Confidence: High
 // False Positives: Network connectivity issues, proxy changes
 // Threshold: Alert after 5+ failed connections within 10 minutes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceNetworkEvents
@@ -179,7 +159,7 @@ DeviceNetworkEvents
     "CarbonBlack.exe"
 )
 | where ActionType == "ConnectionFailed"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     FailedConnections = count(),
     FirstFailure = min(TimeGenerated),
     LastFailure = max(TimeGenerated),
@@ -201,6 +181,7 @@ DeviceNetworkEvents
 // Confidence: Medium
 // False Positives: System reboots, network outages
 // Threshold: No EDR traffic for 30+ minutes during business hours
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let ExpectedEDRProcesses = dynamic([
@@ -211,17 +192,14 @@ let timeWindow = 30m;
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
 | where InitiatingProcessFileName in~ (ExpectedEDRProcesses)
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     LastActivity = max(TimeGenerated),
     ConnectionCount = count()
     by DeviceName, InitiatingProcessFileName
 | where LastActivity < ago(timeWindow)
-| project
-    DeviceName,
-    InitiatingProcessFileName,
-    LastActivity,
-    MinutesSinceLastActivity = datetime_diff('minute', now(), LastActivity),
-    ConnectionCount
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, LastActivity,
+    MinutesSinceLastActivity = datetime_diff('minute', now(), LastActivity), ConnectionCount,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "High",
     ThreatType = "Defense Evasion - EDR Network Activity Gap",
@@ -236,6 +214,7 @@ DeviceNetworkEvents
 // Confidence: High
 // False Positives: None expected - specific tool names
 // Threshold: Alert on any occurrence
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -250,15 +229,9 @@ DeviceProcessEvents
     "EDRSandBlast.exe",
     "edrsandblast.exe"
 )
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    FolderPath,
-    ProcessCommandLine,
-    SHA256,
-    InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, SHA256, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Defense Evasion - Known EDR Silencing Tool",
@@ -273,6 +246,7 @@ DeviceProcessEvents
 // Confidence: Critical
 // False Positives: Very low - multiple indicators required
 // Threshold: Alert on detection
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 let FileStaging = DeviceFileEvents
@@ -280,25 +254,24 @@ let FileStaging = DeviceFileEvents
 | where FolderPath has_any ("\\Temp\\", "\\AppData\\Local\\Temp", "\\Users\\Public", "\\Downloads\\", "\\ProgramData\\")
 | where FileName endswith ".exe"
 | where FileName has_any ("EDRSilencer", "edrsilencer", "silencer", "FireBlock", "EDR-Freeze", "Backstab")
-| project StagingTime = TimeGenerated, DeviceName, StagedFile = FileName, StagedPath = FolderPath;
+| project StagingTime = TimeGenerated, DeviceName, StagedFile = FileName, StagedPath = FolderPath,
+    Timestamp, DeviceId, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 
 let ToolExecution = DeviceProcessEvents
 | where FileName =~ "EDRSilencer.exe"
     or ProcessCommandLine has "blockedr"
 | project ExecutionTime = TimeGenerated, DeviceName, ExecutedFile = FileName,
-    Command = ProcessCommandLine;
+    Command = ProcessCommandLine, Timestamp, DeviceId, ReportId, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 
 FileStaging
 | join kind=inner (ToolExecution) on DeviceName
 | where ExecutionTime between (StagingTime .. (StagingTime + 5m))
-| project
-    TimeGenerated = StagingTime,
-    DeviceName,
-    StagedFile,
-    StagedPath,
-    ExecutedFile,
-    Command,
-    TimeDeltaSeconds = datetime_diff('second', ExecutionTime, StagingTime)
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = StagingTime, StagedFile,
+    StagedPath, ExecutedFile, Command,
+    TimeDeltaSeconds = datetime_diff('second', ExecutionTime, StagingTime),
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "EDRSilencer Attack Chain - Staging and Execution",
@@ -346,6 +319,7 @@ SecurityEvent
 // Confidence: High
 // False Positives: EDR management/update processes
 // Threshold: Alert when non-EDR process targets EDR
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -365,14 +339,9 @@ DeviceProcessEvents
 | where InitiatingProcessFileName !in~ (
     "services.exe", "svchost.exe", "msiexec.exe", "TrustedInstaller.exe"
 )
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    ProcessCommandLine,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Defense Evasion - EDR Process Targeting",
@@ -387,22 +356,16 @@ DeviceProcessEvents
 // Confidence: Medium
 // False Positives: Legitimate portable security tools
 // Threshold: Correlate with tool naming patterns
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
 | where FolderPath has_any ("\\Temp\\", "\\AppData\\Local\\Temp", "\\Users\\Public", "\\Downloads\\", "\\ProgramData\\")
 | where FileName has_any ("EDRSilencer", "edrsilencer", "silencer", "FireBlock", "EDR-Freeze", "Backstab", "EDRSandBlast")
     or ProcessCommandLine has_any ("blockedr", "unblockall", "FwpmFilterAdd")
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    FolderPath,
-    ProcessCommandLine,
-    SHA256,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath,
+    ProcessCommandLine, SHA256, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Suspicious Execution - EDR Targeting Tool from User-Writable Directory",
@@ -417,6 +380,7 @@ DeviceProcessEvents
 // Confidence: Critical
 // False Positives: Very low - requires multiple indicators
 // Threshold: 2+ indicators within 10-minute window
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -433,7 +397,7 @@ DeviceProcessEvents
     or (ProcessCommandLine has_any ("FwpmFilterAdd", "FwpmEngineOpen")
         and FolderPath !startswith "C:\\Windows\\")
 )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     EventCount = count(),
     EventTypes = make_set(FileName),
     Commands = make_set(ProcessCommandLine),
@@ -455,6 +419,7 @@ DeviceProcessEvents
 
 // ============================================================
 // H1. Hunt - Processes with WFP API Imports
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 // Purpose: Identify processes that have loaded WFP libraries (proactive hunting)
 // Use Case: Identify potentially malicious tools before execution
@@ -462,7 +427,7 @@ DeviceProcessEvents
 DeviceImageLoadEvents
 | where TimeGenerated > ago(24h)
 | where FileName =~ "fwpuclnt.dll"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     LoadCount = count(),
     LoadingProcesses = make_set(InitiatingProcessFileName),
     LoadPaths = make_set(InitiatingProcessFolderPath)
@@ -473,6 +438,7 @@ DeviceImageLoadEvents
 
 // ============================================================
 // H2. Hunt - EDR Process Health Check
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 // Purpose: Verify EDR processes are running and communicating normally
 // Use Case: Proactive detection of potential EDR silencing
@@ -482,7 +448,7 @@ let expectedEDR = dynamic(["MsMpEng.exe", "MsSense.exe"]);
 DeviceProcessEvents
 | where TimeGenerated > ago(healthWindow)
 | where FileName in~ (expectedEDR)
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1),
     ProcessStartCount = count(),
     LastSeen = max(TimeGenerated)
     by DeviceName, FileName

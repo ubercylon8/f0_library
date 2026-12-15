@@ -17,6 +17,7 @@
 //                  excluding known parent processes (e.g., sccmclnt.exe,
 //                  msiexec.exe) and known authorized user accounts.
 // Threshold: Alert on 1+ occurrences; consider raising to 3+ for noisy envs.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -28,9 +29,9 @@ DeviceProcessEvents
     ThreatType = "WMI Process Execution",
     MitreAttack = "T1047",
     TestID = "d0a6e1f4-9b5c-6a3d-0e7f-4c5d6e7f8a04"
-| project TimeGenerated, DeviceName, AccountName, FileName,
-          ProcessCommandLine, InitiatingProcessFileName,
-          InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -44,6 +45,7 @@ DeviceProcessEvents
 //                  patch management. Tune by excluding known management
 //                  host DeviceNames or process parent chains.
 // Threshold: Alert on 1+ matches; correlated with other WMI activity = Critical.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -58,9 +60,9 @@ DeviceProcessEvents
     ThreatType = "WMI Suspicious Command",
     MitreAttack = "T1047",
     TestID = "d0a6e1f4-9b5c-6a3d-0e7f-4c5d6e7f8a04"
-| project TimeGenerated, DeviceName, AccountName, FileName,
-          ProcessCommandLine, InitiatingProcessFileName,
-          InitiatingProcessId, ProcessId, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessId, ProcessId, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -75,6 +77,7 @@ DeviceProcessEvents
 //                  scrcons.exe (script consumers). Tune exclusion list to match
 //                  your environment's known-good WMI consumers.
 // Threshold: Any non-allowlisted child process warrants investigation.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -86,10 +89,9 @@ DeviceProcessEvents
     ThreatType = "WMI Child Process Spawned",
     MitreAttack = "T1047",
     TestID = "d0a6e1f4-9b5c-6a3d-0e7f-4c5d6e7f8a04"
-| project TimeGenerated, DeviceName, AccountName,
-          FileName, ProcessCommandLine,
-          InitiatingProcessFileName, InitiatingProcessCommandLine,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -104,6 +106,7 @@ DeviceProcessEvents
 //                  shadow copies. Exclude known backup process parent chains.
 // Threshold: Alert immediately — shadow copy enumeration has very low
 //            legitimate user-driven incidence.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -114,9 +117,9 @@ DeviceProcessEvents
     ThreatType = "Pre-Ransomware WMI Shadow Copy Recon",
     MitreAttack = "T1047",
     TestID = "d0a6e1f4-9b5c-6a3d-0e7f-4c5d6e7f8a04"
-| project TimeGenerated, DeviceName, AccountName, FileName,
-          ProcessCommandLine, InitiatingProcessFileName,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -132,6 +135,7 @@ DeviceProcessEvents
 //                  Review the accessing process name before alerting.
 // Threshold: Any WRITE to these paths is Critical; READ by non-system
 //            processes warrants review.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceRegistryEvents
 | where TimeGenerated > ago(1h)
@@ -148,10 +152,10 @@ DeviceRegistryEvents
     ThreatType = "WMI Event Subscription Registry Activity",
     MitreAttack = "T1546.003",
     TestID = "d0a6e1f4-9b5c-6a3d-0e7f-4c5d6e7f8a04"
-| project TimeGenerated, DeviceName, AccountName, ActionType,
-          RegistryKey, RegistryValueName, RegistryValueData,
-          InitiatingProcessFileName, InitiatingProcessCommandLine,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, ActionType,
+    RegistryKey, RegistryValueName, RegistryValueData, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -165,6 +169,7 @@ DeviceRegistryEvents
 //                  service status. Validate the calling process context.
 // Threshold: Correlate with Phase 2/3 process creation patterns for higher
 //            confidence alerting.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -183,9 +188,9 @@ DeviceProcessEvents
     ThreatType = "WMI Namespace Enumeration or Persistence",
     MitreAttack = "T1546.003",
     TestID = "d0a6e1f4-9b5c-6a3d-0e7f-4c5d6e7f8a04"
-| project TimeGenerated, DeviceName, AccountName, FileName,
-          ProcessCommandLine, InitiatingProcessFileName,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================
@@ -200,6 +205,7 @@ DeviceProcessEvents
 //                  known management source IP ranges and exclude them.
 // Threshold: Alert on any workstation (non-server, non-DC) initiating
 //            outbound 135/TCP connections.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceNetworkEvents
 | where TimeGenerated > ago(1h)
@@ -216,9 +222,9 @@ DeviceNetworkEvents
     ThreatType = "Remote WMI / DCOM Lateral Movement",
     MitreAttack = "T1047",
     TestID = "d0a6e1f4-9b5c-6a3d-0e7f-4c5d6e7f8a04"
-| project TimeGenerated, DeviceName, LocalIP, RemoteIP, RemotePort,
-          InitiatingProcessFileName, InitiatingProcessCommandLine,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, LocalIP, RemoteIP, RemotePort,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -232,20 +238,23 @@ DeviceNetworkEvents
 // False Positives: Near zero — legitimate tools do not enumerate processes
 //                  via wmic and then immediately create processes via WMI.
 // Threshold: Any match is actionable; treat as High priority incident.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let WmiEnum = DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName =~ "wmic.exe"
 | where ProcessCommandLine has "process" and ProcessCommandLine has "list"
-| project EnumTime = TimeGenerated, DeviceName, AccountName,
-          EnumCmdLine = ProcessCommandLine;
+| project EnumTime = TimeGenerated, DeviceName, AccountName, EnumCmdLine = ProcessCommandLine,
+    Timestamp, DeviceId, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 let WmiCreate = DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where (FileName =~ "wmic.exe" and ProcessCommandLine has "process call create")
    or (InitiatingProcessFileName =~ "wmiprvse.exe"
        and FileName !in~ ("mofcomp.exe", "unsecapp.exe", "scrcons.exe"))
-| project CreateTime = TimeGenerated, DeviceName, AccountName,
-          CreateCmdLine = ProcessCommandLine, SpawnedProcess = FileName;
+| project CreateTime = TimeGenerated, DeviceName, AccountName, CreateCmdLine = ProcessCommandLine,
+    SpawnedProcess = FileName, Timestamp, DeviceId, ReportId, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 WmiEnum
 | join kind=inner WmiCreate on DeviceName
 | where CreateTime between (EnumTime .. (EnumTime + 5min))
@@ -254,6 +263,6 @@ WmiEnum
     ThreatType = "WMI Recon-Then-Execute Chain",
     MitreAttack = "T1047",
     TestID = "d0a6e1f4-9b5c-6a3d-0e7f-4c5d6e7f8a04"
-| project EnumTime, CreateTime, DeviceName, AccountName,
-          EnumCmdLine, CreateCmdLine, SpawnedProcess,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, EnumTime, CreateTime, AccountName, EnumCmdLine,
+    CreateCmdLine, SpawnedProcess, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName

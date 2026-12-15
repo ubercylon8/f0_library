@@ -23,6 +23,7 @@
 // Confidence: HIGH
 // False Positives: Legitimate PKI administrators using certutil for cert ops
 // Threshold: Any single occurrence warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -39,9 +40,9 @@ DeviceProcessEvents
     MitreAttack = "T1105",
     Confidence = "High",
     TestID = "f2c8a3b6-1d7e-8c5f-2a9b-6e7f8a9b0c06"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName,
-    FileName, ProcessCommandLine, DownloadURL, OutputPath,
-    AccountName, Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, FileName,
+    ProcessCommandLine, DownloadURL, OutputPath, AccountName, Severity, ThreatType, MitreAttack,
+    Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -50,6 +51,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: SCCM/WSUS operations, legitimate software update tools
 // Threshold: Any occurrence from non-SCCM parent process
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -68,9 +70,10 @@ DeviceProcessEvents
     MitreAttack = "T1105",
     Confidence = "High",
     TestID = "f2c8a3b6-1d7e-8c5f-2a9b-6e7f8a9b0c06"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName,
-    FileName, ProcessCommandLine, JobName, DownloadURL, OutputPath,
-    AccountName, Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, FileName,
+    ProcessCommandLine, JobName, DownloadURL, OutputPath, AccountName, Severity, ThreatType,
+    MitreAttack, Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 
 
 // ============================================================================
@@ -80,6 +83,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: Legitimate admin scripts, software deployment tools
 // Threshold: Correlate with parent process and user context
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -113,9 +117,9 @@ DeviceProcessEvents
     MitreAttack = "T1059.001",
     Confidence = "High",
     TestID = "f2c8a3b6-1d7e-8c5f-2a9b-6e7f8a9b0c06"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName,
-    FileName, ProcessCommandLine, DownloadMethod, DownloadURL,
-    AccountName, Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, FileName,
+    ProcessCommandLine, DownloadMethod, DownloadURL, AccountName, Severity, ThreatType, MitreAttack,
+    Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -125,6 +129,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM
 // False Positives: Developer tooling, CI/CD pipelines, legitimate admin scripts
 // Threshold: Flag downloads to temp dirs, writable dirs, or system paths
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -142,9 +147,9 @@ DeviceProcessEvents
     MitreAttack = "T1105",
     Confidence = "Medium",
     TestID = "f2c8a3b6-1d7e-8c5f-2a9b-6e7f8a9b0c06"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName,
-    FileName, ProcessCommandLine, DownloadURL, OutputPath,
-    AccountName, Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, FileName,
+    ProcessCommandLine, DownloadURL, OutputPath, AccountName, Severity, ThreatType, MitreAttack,
+    Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -154,6 +159,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM-HIGH
 // False Positives: certutil certificate validation, BITS Windows Update
 // Threshold: External connections from certutil/bitsadmin are always suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceNetworkEvents
@@ -173,9 +179,9 @@ DeviceNetworkEvents
     MitreAttack = "T1105",
     Confidence = "Medium-High",
     TestID = "f2c8a3b6-1d7e-8c5f-2a9b-6e7f8a9b0c06"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName,
-    InitiatingProcessCommandLine, RemoteIP, RemotePort, RemoteUrl,
-    Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, RemoteIP, RemotePort, RemoteUrl, Severity, ThreatType,
+    MitreAttack, Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
@@ -185,6 +191,7 @@ DeviceNetworkEvents
 // Confidence: HIGH
 // False Positives: Windows Update, SCCM/Intune, legitimate BITS consumers
 // Threshold: Exclude known Microsoft update URLs
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -210,9 +217,9 @@ DeviceProcessEvents
     MitreAttack = "T1105",
     Confidence = "High",
     TestID = "f2c8a3b6-1d7e-8c5f-2a9b-6e7f8a9b0c06"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName,
-    FileName, ProcessCommandLine, BITSAction, DownloadURL,
-    AccountName, Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName, FileName,
+    ProcessCommandLine, BITSAction, DownloadURL, AccountName, Severity, ThreatType, MitreAttack,
+    Confidence, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FolderPath, SHA1
 
 
 // ============================================================================
@@ -222,6 +229,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM
 // False Positives: Legitimate certutil certificate exports, BITS updates
 // Threshold: Correlate with parent process and file location
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -244,10 +252,10 @@ DeviceFileEvents
     MitreAttack = "T1105",
     Confidence = "Medium",
     TestID = "f2c8a3b6-1d7e-8c5f-2a9b-6e7f8a9b0c06"
-| project TimeGenerated, DeviceName, InitiatingProcessFileName,
-    InitiatingProcessCommandLine, FileName, FolderPath,
-    FileExtension, IsExecutable, FileSize,
-    Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, FileName, FolderPath, FileExtension, IsExecutable, FileSize,
+    Severity, ThreatType, MitreAttack, Confidence, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 
 
 // ============================================================================
@@ -258,6 +266,7 @@ DeviceFileEvents
 // Confidence: HIGH
 // False Positives: Very low - multiple LOLBINs downloading in sequence is rare
 // Threshold: 2+ distinct LOLBINs downloading within 10 minutes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -271,7 +280,7 @@ DeviceProcessEvents
     "Invoke-RestMethod", "IRM"
 )
 | where ProcessCommandLine has_any ("http://", "https://")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     DistinctBinaries = dcount(FileName),
     BinaryList = make_set(FileName),
     DownloadCount = count(),
@@ -287,6 +296,7 @@ DeviceProcessEvents
     MitreAttack = "T1105",
     Confidence = "High",
     TestID = "f2c8a3b6-1d7e-8c5f-2a9b-6e7f8a9b0c06"
-| project FirstEvent, LastEvent, DeviceName, AccountName,
-    DistinctBinaries, BinaryList, DownloadCount, TimeSpan,
-    Severity, ThreatType, MitreAttack, Confidence
+| project Timestamp, DeviceId, ReportId, DeviceName, FirstEvent, LastEvent, AccountName,
+    DistinctBinaries, BinaryList, DownloadCount, TimeSpan, Severity, ThreatType, MitreAttack,
+    Confidence, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1

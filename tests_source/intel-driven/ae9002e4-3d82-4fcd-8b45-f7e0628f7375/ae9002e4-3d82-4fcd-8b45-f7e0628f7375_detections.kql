@@ -6,6 +6,7 @@
 //
 // These rules target the REAL campaign's technique behaviors, not the F0RT1KA
 // test artifacts. Tune lookbacks and exclusions for your environment.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ==============================================================================
 
 // ------------------------------------------------------------------------------
@@ -17,7 +18,9 @@ DeviceProcessEvents
 | where FileName =~ "node"
 | where InitiatingProcessCommandLine has_any ("install", "ci", "preinstall", "postinstall")
 | where ProcessCommandLine has_any ("index.js", "setup.js")
-| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessCommandLine, FolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessCommandLine, FolderPath, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | order by Timestamp desc
 
 // ------------------------------------------------------------------------------
@@ -28,7 +31,9 @@ DeviceProcessEvents
 | where InitiatingProcessFileName in~ ("node", "npm", "bun")
 | where FileName in~ ("curl", "wget", "unzip", "tar")
 | where ProcessCommandLine has_any ("oven-sh/bun", "bun-linux", "bun-darwin", "/tmp/b-", ".zip")
-| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | order by Timestamp desc
 
 // ------------------------------------------------------------------------------
@@ -42,8 +47,9 @@ DeviceFileEvents
 | where ActionType in ("FileAccessed", "FileOpened")
 | where InitiatingProcessFileName in~ ("node", "bun", "sh", "bash")
 | where FolderPath has_any (credPaths) or FileName in~ (".npmrc", ".git-credentials", ".env")
-| summarize CredFilesTouched = dcount(FolderPath), Paths = make_set(FolderPath, 25)
-    by DeviceName, InitiatingProcessId, InitiatingProcessFileName, bin(Timestamp, 5m)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    CredFilesTouched = dcount(FolderPath), Paths = make_set(FolderPath, 25)
+    by DeviceName, InitiatingProcessId, InitiatingProcessFileName, TimeWindow = bin(Timestamp, 5m)
 | where CredFilesTouched >= 3   // broad sweep = harvesting, not normal dev use
 | order by Timestamp desc
 
@@ -55,7 +61,10 @@ DeviceNetworkEvents
 | where InitiatingProcessFileName in~ ("node", "bun", "curl")
 | where RemoteIP == "169.254.169.254"
    or RemoteUrl has_any ("169.254.169.254", "metadata.google.internal", "vault.azure.net", "secretmanager.googleapis.com")
-| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, RemoteIP, RemoteUrl, ProcessCommandLine = InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, RemoteIP, RemoteUrl,
+    ProcessCommandLine = InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 | order by Timestamp desc
 
 // ------------------------------------------------------------------------------
@@ -66,7 +75,9 @@ DeviceProcessEvents
 | where (FileName =~ "gh" and ProcessCommandLine has "auth token")
    or ProcessCommandLine has "gh auth token"
 | where InitiatingProcessFileName in~ ("node", "bun", "sh", "bash")
-| project Timestamp, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 | order by Timestamp desc
 
 // ------------------------------------------------------------------------------
@@ -79,7 +90,9 @@ DeviceNetworkEvents
 | where ActionType == "ConnectionSuccess"
 // Correlate with UA spoof seen at proxy/EDR network telemetry where available
 | extend SuspectUA = "python-requests/2.31.0"
-| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, RemoteUrl, RemoteIP, RemotePort, SuspectUA
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, RemoteUrl, RemoteIP, RemotePort, SuspectUA,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | order by Timestamp desc
 
 // ------------------------------------------------------------------------------
@@ -89,7 +102,9 @@ DeviceFileEvents
 | where Timestamp > ago(7d)
 | where FolderPath has ".github/workflows" or FileName in~ ("codeql.yml", "setup.js")
 | where InitiatingProcessFileName in~ ("node", "bun", "git")
-| project Timestamp, DeviceName, AccountName, ActionType, FolderPath, FileName, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, ActionType,
+    FolderPath, FileName, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | order by Timestamp desc
 
 // ------------------------------------------------------------------------------
@@ -100,6 +115,7 @@ DeviceFileEvents
 | where InitiatingProcessFileName in~ ("node", "bun")
 | where FolderPath startswith "/tmp/"
 | where FileName matches regex @"^p[0-9]+\.js$"
-| summarize Actions = make_set(ActionType), n = count() by DeviceName, FolderPath, FileName, bin(Timestamp, 1m)
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1),
+    Actions = make_set(ActionType), n = count() by DeviceName, FolderPath, FileName, TimeWindow = bin(Timestamp, 1m)
 | where Actions has "FileCreated" and (Actions has "FileDeleted" or Actions has "FileRenamed")
 | order by Timestamp desc

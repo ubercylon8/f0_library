@@ -22,6 +22,7 @@
 // Confidence: HIGH
 // False Positives: Rare - legitimate CMSTPLUA usage is uncommon
 // MITRE ATT&CK: T1548.002
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -33,8 +34,9 @@ DeviceProcessEvents
     "CreateInstance"
 )
 | where FileName in~ ("powershell.exe", "pwsh.exe", "cmd.exe", "wscript.exe", "cscript.exe")
-| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "UAC Bypass - CMSTPLUA COM Object Abuse",
@@ -76,6 +78,7 @@ Event
 // Confidence: HIGH
 // False Positives: Some legitimate scripts, automation tools
 // MITRE ATT&CK: T1059.001
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -86,8 +89,9 @@ DeviceProcessEvents
     or FolderPath has_any ("\\Temp\\", "\\AppData\\Local\\Temp", "\\Users\\Public")
 | where FolderPath !startswith "C:\\Program Files"
 | where FolderPath !startswith "C:\\Windows\\System32"
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName, FolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, FolderPath, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Suspicious PowerShell Execution from User-Writable Location",
@@ -101,6 +105,7 @@ DeviceProcessEvents
 // Confidence: HIGH
 // False Positives: None - this is a specific IoC
 // MITRE ATT&CK: T1547.001
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceRegistryEvents
@@ -109,9 +114,9 @@ DeviceRegistryEvents
 | where ActionType == "RegistryValueSet"
 | where RegistryValueName =~ "SafePayService"
     or RegistryValueData has "6F22-C16F-0C71-688A"
-| project TimeGenerated, DeviceName, RegistryKey, RegistryValueName,
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
     RegistryValueData, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    AccountName
+    InitiatingProcessAccountName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "SafePay Malware Persistence Indicator",
@@ -126,6 +131,7 @@ DeviceRegistryEvents
 // Confidence: MEDIUM
 // False Positives: Legitimate software installations, startup apps
 // MITRE ATT&CK: T1547.001
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceRegistryEvents
@@ -148,9 +154,9 @@ DeviceRegistryEvents
 )
 | where InitiatingProcessFolderPath !startswith "C:\\Windows\\System32"
 | where InitiatingProcessFolderPath !startswith "C:\\Program Files"
-| project TimeGenerated, DeviceName, RegistryKey, RegistryValueName,
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
     RegistryValueData, InitiatingProcessFileName, InitiatingProcessFolderPath,
-    InitiatingProcessCommandLine, AccountName
+    InitiatingProcessCommandLine, InitiatingProcessAccountName, InitiatingProcessParentFileName
 | extend
     Severity = case(
         InitiatingProcessFolderPath has "\\Temp\\", "High",
@@ -169,6 +175,7 @@ DeviceRegistryEvents
 // Confidence: HIGH
 // False Positives: IT administrators making legitimate changes
 // MITRE ATT&CK: T1562.001
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -191,8 +198,9 @@ DeviceProcessEvents
     "Stop-Service",
     "Set-Service"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Windows Defender Tampering Attempt",
@@ -206,6 +214,7 @@ DeviceProcessEvents
 // Confidence: MEDIUM
 // False Positives: Legitimate automation tools, accessibility software
 // MITRE ATT&CK: T1562.001
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -226,8 +235,9 @@ DeviceProcessEvents
     "Virus & threat",
     "Real-time protection"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName, FolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, FolderPath, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "GUI Automation Targeting Security Tools",
@@ -240,6 +250,7 @@ DeviceProcessEvents
 // Purpose: Detect script file creation in user-writable directories (common malware staging)
 // Confidence: MEDIUM
 // False Positives: Legitimate script creation by users, development activity
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceFileEvents
@@ -253,8 +264,9 @@ DeviceFileEvents
     or FileName endswith ".js"
 | where FileName has_any ("safepay", "uac", "bypass", "persistence", "payload")
     or InitiatingProcessFileName !in~ ("explorer.exe", "notepad.exe", "code.exe", "powershell_ise.exe")
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    FileSize = FileSize, InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, FileSize = FileSize, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 | extend
     Severity = case(
         FileName has_any ("safepay", "uac", "bypass"), "High",
@@ -271,6 +283,7 @@ DeviceFileEvents
 // Confidence: MEDIUM
 // False Positives: Legitimate use of these tools
 // MITRE ATT&CK: T1548.002
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -294,8 +307,9 @@ DeviceProcessEvents
     | summarize RegistryMods = count() by DeviceName, bin(TimeGenerated, 1m)
 ) on DeviceName
 | where isnotnull(RegistryMods) or InitiatingProcessCommandLine has_any ("bypass", "hidden", "-w hidden")
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "Potential UAC Bypass via Auto-Elevate Binary",
@@ -308,13 +322,15 @@ DeviceProcessEvents
 // Purpose: Correlate multiple indicators for high-confidence detection
 // Confidence: HIGH
 // False Positives: Very rare (requires multiple correlated indicators)
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let UACBypassEvents = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where ProcessCommandLine has_any ("CMSTPLUA", "3E5FC7F9-9A51-4367-9063-A120244FBEC7", "GetTypeFromCLSID")
-| summarize UACAttempts = count() by DeviceName, bin(TimeGenerated, 10m)
-| project DeviceName, UACTime = TimeGenerated, UACAttempts;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), UACAttempts = count() by DeviceName, bin(TimeGenerated, 10m)
+| project Timestamp, DeviceId, ReportId, DeviceName, UACTime = TimeGenerated, UACAttempts,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let RegistryPersistence = DeviceRegistryEvents
 | where TimeGenerated > ago(2h)
 | where RegistryKey has "CurrentVersion\\Run"
@@ -344,8 +360,9 @@ UACBypassEvents
     iff(isnotnull(TamperAttempts), 1, 0)
 )
 | where IndicatorCount >= 2
-| project DeviceName, TimeGenerated = UACTime, UACAttempts, RegMods, ScriptRuns, TamperAttempts,
+| project Timestamp, DeviceId, ReportId, DeviceName, TimeGenerated = UACTime, UACAttempts, RegMods, ScriptRuns, TamperAttempts,
     IndicatorCount,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
     Severity = case(IndicatorCount >= 3, "Critical", "High"),
     ThreatType = "SafePay-Style Attack Chain Detected",
     MitreAttack = "T1548.002, T1547.001, T1562.001",
@@ -359,6 +376,7 @@ UACBypassEvents
 // Confidence: HIGH
 // False Positives: Legitimate admin actions, policy changes
 // MITRE ATT&CK: T1562.001
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceRegistryEvents
@@ -372,9 +390,9 @@ DeviceRegistryEvents
     "DisableScanOnRealtimeEnable"
 )
 | where RegistryValueData == "1"
-| project TimeGenerated, DeviceName, RegistryKey, RegistryValueName,
+| project Timestamp, DeviceId, ReportId, DeviceName, RegistryKey, RegistryValueName,
     RegistryValueData, InitiatingProcessFileName, InitiatingProcessCommandLine,
-    AccountName
+    InitiatingProcessAccountName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity = "Critical",
     ThreatType = "Windows Defender Real-Time Protection Disabled",
@@ -388,6 +406,7 @@ DeviceRegistryEvents
 // Confidence: MEDIUM
 // False Positives: Legitimate automation scripts, system management tools
 // MITRE ATT&CK: T1106
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 DeviceProcessEvents
@@ -405,8 +424,9 @@ DeviceProcessEvents
     "CreateProcess",
     "OpenProcess"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName, FolderPath
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, FolderPath, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = case(
         ProcessCommandLine has_all ("FindWindow", "ShowWindow"), "High",
@@ -423,6 +443,7 @@ DeviceProcessEvents
 // Purpose: Hunt for indicators associated with SafePay ransomware techniques
 // Confidence: MEDIUM
 // False Positives: Some legitimate automation may match patterns
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let SafePayIndicators = dynamic(["safepay", "cmstplua", "3E5FC7F9-9A51-4367-9063-A120244FBEC7", "6F22-C16F-0C71-688A"]);
@@ -430,12 +451,13 @@ union
     (DeviceProcessEvents
     | where TimeGenerated > ago(24h)
     | where ProcessCommandLine has_any (SafePayIndicators)
-    | summarize ProcessCount = count(), Processes = make_set(FileName) by DeviceName, AccountName),
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), ProcessCount = count(), Processes = make_set(FileName) by DeviceName, AccountName),
     (DeviceRegistryEvents
     | where TimeGenerated > ago(24h)
     | where RegistryValueName =~ "SafePayService" or RegistryValueData has "6F22-C16F"
-    | summarize RegistryCount = count() by DeviceName, AccountName)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), RegistryCount = count() by DeviceName, AccountName = InitiatingProcessAccountName)
 | summarize
+    arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     TotalIndicators = sum(ProcessCount) + sum(RegistryCount),
     FirstSeen = min(TimeGenerated),
     LastSeen = max(TimeGenerated)
@@ -444,32 +466,34 @@ union
     Severity = case(TotalIndicators >= 3, "High", "Medium"),
     ThreatType = "SafePay-Style Attack Indicators",
     MitreAttack = "T1548.002, T1547.001, T1562.001"
-| project DeviceName, AccountName, TotalIndicators, FirstSeen, LastSeen, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, TotalIndicators, FirstSeen, LastSeen, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================================
 // ALERT SUMMARY DASHBOARD QUERY
 // Purpose: Aggregate all SafePay-related detections for SOC dashboard
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================================
 
 let DetectionEvents = union
     (DeviceProcessEvents
     | where TimeGenerated > ago(24h)
     | where ProcessCommandLine has_any ("CMSTPLUA", "3E5FC7F9-9A51-4367-9063-A120244FBEC7")
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "UAC Bypass Attempt"
     ),
     (DeviceRegistryEvents
     | where TimeGenerated > ago(24h)
     | where RegistryKey has "CurrentVersion\\Run"
     | where RegistryValueName =~ "SafePayService" or RegistryValueData has "6F22-C16F"
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "SafePay Persistence"
     ),
     (DeviceProcessEvents
     | where TimeGenerated > ago(24h)
     | where ProcessCommandLine has_any ("Set-MpPreference", "DisableRealtimeMonitoring")
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Defender Tampering"
     ),
     (DeviceFileEvents
@@ -477,14 +501,15 @@ let DetectionEvents = union
     | where FolderPath has_any ("\\Temp\\", "\\Users\\Public", "\\AppData\\Local\\Temp")
     | where FileName endswith ".ps1"
     | where FileName has_any ("safepay", "uac", "bypass", "payload")
-    | summarize EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
+    | summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by Computer = DeviceName, bin(TimeGenerated, 1h)
     | extend DetectionType = "Suspicious Script Drop"
     );
 DetectionEvents
-| summarize TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
+| summarize arg_max(Timestamp, ReportId, DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), TotalEvents = sum(EventCount), DetectionTypes = make_set(DetectionType)
     by Computer, bin(TimeGenerated, 1h)
 | order by TotalEvents desc
-| project TimeGenerated, Computer, TotalEvents, DetectionTypes,
+| project Timestamp, DeviceId, ReportId, DeviceName, Computer, TotalEvents, DetectionTypes,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
     Severity = case(TotalEvents >= 5, "Critical", TotalEvents >= 3, "High", "Medium"),
     ThreatType = "SafePay Attack Activity Cluster",
     MitreAttack = "T1548.002, T1547.001, T1562.001",

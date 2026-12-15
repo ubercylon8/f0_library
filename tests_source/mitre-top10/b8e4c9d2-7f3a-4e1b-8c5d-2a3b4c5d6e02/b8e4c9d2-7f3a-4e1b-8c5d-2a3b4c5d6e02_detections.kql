@@ -11,28 +11,24 @@
 //                  Tune by excluding known management hosts or authorized parent processes
 //                  (e.g., parent process = sccm.exe, managementservice.exe).
 // Threshold: Alert on >= 2 distinct net.exe enumeration variants within 5 minutes from same host.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "net.exe" or FileName =~ "net1.exe"
 | where ProcessCommandLine has_any ("user", "localgroup")
 | where ProcessCommandLine !has "/add" and ProcessCommandLine !has "/delete"
     and ProcessCommandLine !has "/passwordchg" and ProcessCommandLine !has "/domain"
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    ProcessCommandLine,
-    ProcessId,
-    InitiatingProcessId
+| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, ProcessId, InitiatingProcessId, Timestamp,
+    DeviceId, ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity       = "Medium",
     ThreatType     = "Account Discovery",
     MitreAttack    = "T1087.001",
     TestID         = "b8e4c9d2-7f3a-4e1b-8c5d-2a3b4c5d6e02"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ProcessCommandLine, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -49,25 +45,22 @@ DeviceProcessEvents
 //                  or low-risk user accounts running automated pipelines.
 // Threshold: Alert if whoami /all is seen from a non-interactive session or
 //            in combination with other enumeration commands within 2 minutes.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "whoami.exe"
 | where ProcessCommandLine has_any ("/all", "/priv", "/groups", "/fo", "/user")
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    ProcessCommandLine,
-    ProcessId
+| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, ProcessId, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity    = "Low",
     ThreatType  = "Privilege Discovery",
     MitreAttack = "T1078.003",
     TestID      = "b8e4c9d2-7f3a-4e1b-8c5d-2a3b4c5d6e02"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ProcessCommandLine, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -82,26 +75,23 @@ DeviceProcessEvents
 // False Positives: Endpoint management agents (Tanium, BigFix), inventory scripts,
 //                  SCCM. Tune by excluding processes signed by known management vendors.
 // Threshold: Single execution is noteworthy; alert immediately.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where FileName =~ "wmic.exe"
 | where ProcessCommandLine has_any ("useraccount", "Win32_UserAccount", "Win32_Group",
                                     "Win32_GroupUser", "localgroup")
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    ProcessCommandLine,
-    ProcessId
+| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, ProcessId, Timestamp, DeviceId, ReportId,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity    = "Medium",
     ThreatType  = "Account Discovery via WMI",
     MitreAttack = "T1087.001",
     TestID      = "b8e4c9d2-7f3a-4e1b-8c5d-2a3b4c5d6e02"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-          ProcessCommandLine, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, InitiatingProcessFileName,
+    ProcessCommandLine, Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -116,6 +106,7 @@ DeviceProcessEvents
 // False Positives: Authorized penetration testing engagements only.
 //                  Validate against change window/engagement calendar before suppressing.
 // Threshold: Zero tolerance — alert on every execution.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where ProcessCommandLine has_any (
@@ -124,23 +115,17 @@ DeviceProcessEvents
     "/format:hashcat", "/format:john", "/outfile:hashes", "/opsec",
     "/nowrap", "/domain:", "/spn:", "/aes256:", "/rc4:"
   )
-| project
-    TimeGenerated,
-    DeviceName,
-    AccountName,
-    FileName,
-    InitiatingProcessFileName,
-    InitiatingProcessCommandLine,
-    ProcessCommandLine,
-    ProcessId,
-    SHA256
+| project TimeGenerated, DeviceName, AccountName, FileName, InitiatingProcessFileName,
+    InitiatingProcessCommandLine, ProcessCommandLine, ProcessId, SHA256, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | extend
     Severity    = "Critical",
     ThreatType  = "Kerberos Abuse / Offensive Tool",
     MitreAttack = "T1558.003",
     TestID      = "b8e4c9d2-7f3a-4e1b-8c5d-2a3b4c5d6e02"
-| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
-          SHA256, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    SHA256, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -229,6 +214,7 @@ SecurityEvent
 //                  Tune by excluding known server provisioning accounts and
 //                  the first 30 minutes of a machine's lifecycle.
 // Threshold: >= 3 distinct enumeration tools from the same host within 5 minutes.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let EnumerationCommands = DeviceProcessEvents
 | where FileName in~ ("net.exe", "net1.exe", "whoami.exe", "wmic.exe",
@@ -237,9 +223,11 @@ let EnumerationCommands = DeviceProcessEvents
       "user", "localgroup", "/all", "/priv", "/groups",
       "useraccount", "Win32_UserAccount", "/dclist", "/trusted_domains"
   )
-| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine;
+| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine, Timestamp, DeviceId,
+    ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName;
 EnumerationCommands
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
     ToolsUsed       = make_set(FileName),
     DistinctTools   = dcount(FileName),
     CommandsSeen    = make_set(ProcessCommandLine, 10),
@@ -253,9 +241,9 @@ EnumerationCommands
     ThreatType  = "Multi-Method Enumeration Burst",
     MitreAttack = "T1087.001, T1078.003",
     TestID      = "b8e4c9d2-7f3a-4e1b-8c5d-2a3b4c5d6e02"
-| project FirstEvent, LastEvent, DeviceName, AccountName,
-          DistinctTools, ToolsUsed, CommandCount, CommandsSeen,
-          Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FirstEvent, LastEvent, AccountName,
+    DistinctTools, ToolsUsed, CommandCount, CommandsSeen, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 
 
 // ============================================================
@@ -270,12 +258,14 @@ EnumerationCommands
 // False Positives: Very low. Legitimate management software rarely combines
 //                  local user enumeration with Kerberos ticket requests.
 // Threshold: Both legs must appear within 15 minutes from the same host.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let EnumWindow = 15m;
 let LocalEnum = DeviceProcessEvents
 | where FileName in~ ("net.exe", "net1.exe", "whoami.exe", "wmic.exe")
 | where ProcessCommandLine has_any ("user", "localgroup", "/all", "useraccount")
-| project EnumTime = TimeGenerated, DeviceName, AccountName, EnumCmd = ProcessCommandLine;
+| project Timestamp, DeviceId, ReportId, EnumTime = TimeGenerated, DeviceName, AccountName, EnumCmd = ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName;
 let KerbAbuse = SecurityEvent
 | where EventID == 4769
 | where TicketEncryptionType =~ "0x17"
@@ -289,5 +279,6 @@ LocalEnum
     ThreatType  = "Enumeration + Kerberoasting Attack Chain",
     MitreAttack = "T1087.001, T1558.003",
     TestID      = "b8e4c9d2-7f3a-4e1b-8c5d-2a3b4c5d6e02"
-| project EnumTime, KerbTime, DeviceName, AccountName, EnumCmd, KerbUser,
-          ServiceName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, EnumTime, KerbTime, AccountName, EnumCmd, KerbUser,
+          ServiceName, Severity, ThreatType, MitreAttack,
+          InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName

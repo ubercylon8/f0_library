@@ -16,6 +16,7 @@
 // Purpose: Detect fake password dialogs used by AMOS/Banshee/Cuckoo stealers.
 // The combination of "display dialog" with "hidden answer" in osascript
 // is the hallmark of credential phishing on macOS.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -28,9 +29,9 @@ DeviceProcessEvents
     "System Preferences", "macOS wants", "unlock", "verify",
     "authenticate", "sign in", "log in"
 )
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName,
-    InitiatingProcessCommandLine, ProcessId
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, ProcessId, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Credential Phishing",
@@ -47,6 +48,7 @@ DeviceProcessEvents
 // ============================================================
 // Purpose: Detect password validation using dscl -authonly, the universal
 // validation step shared by AMOS, Banshee, and Cuckoo stealers.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -54,9 +56,9 @@ DeviceProcessEvents
 | where FileName =~ "dscl"
 | where ProcessCommandLine has "-authonly"
 | where InitiatingProcessFileName !in~ ("loginwindow", "SecurityAgent", "authorizationhost")
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName,
-    InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Credential Validation",
@@ -74,6 +76,7 @@ DeviceProcessEvents
 // Purpose: Detect Chainbreaker-style keychain credential extraction,
 // including security list-keychains, find-generic-password,
 // and Chrome Safe Storage key extraction.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -89,8 +92,9 @@ DeviceProcessEvents
     (ProcessCommandLine has "Chrome Safe Storage" and FileName =~ "security")
 )
 | where InitiatingProcessFileName !in~ ("Safari", "Google Chrome", "Brave Browser", "SecurityAgent")
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Credential Dumping",
@@ -107,6 +111,7 @@ DeviceProcessEvents
 // ============================================================
 // Purpose: Detect bulk access to browser credential stores across
 // multiple browsers, a pattern unique to infostealer malware.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -124,11 +129,12 @@ DeviceFileEvents
     "Application Support/Chromium/Default/Login Data",
     "Application Support/Arc/User Data/Default/Login Data"
 )
-| summarize BrowsersAccessed = dcount(FolderPath),
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    BrowsersAccessed = dcount(FolderPath),
     AccessedFiles = make_set(FileName),
     FirstAccess = min(TimeGenerated),
     LastAccess = max(TimeGenerated)
-    by DeviceName, AccountName, InitiatingProcessFileName
+    by DeviceName, InitiatingProcessAccountName, InitiatingProcessFileName
 | where BrowsersAccessed > 2
 | extend
     Severity = "Critical",
@@ -146,6 +152,7 @@ DeviceFileEvents
 // ============================================================
 // Purpose: Detect enumeration of cryptocurrency wallet extension
 // directories and application data targeted by AMOS/Banshee.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -161,11 +168,12 @@ DeviceFileEvents
     ".electrum/wallets",
     "Bitwarden/data.json"
 )
-| summarize WalletsAccessed = dcount(FolderPath),
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
+    WalletsAccessed = dcount(FolderPath),
     WalletPaths = make_set(FolderPath),
     FirstAccess = min(TimeGenerated),
     LastAccess = max(TimeGenerated)
-    by DeviceName, AccountName, InitiatingProcessFileName
+    by DeviceName, InitiatingProcessAccountName, InitiatingProcessFileName
 | where WalletsAccessed > 1
 | extend
     Severity = "Critical",
@@ -183,15 +191,16 @@ DeviceFileEvents
 // ============================================================
 // Purpose: Detect tccutil reset commands used by Cuckoo Stealer
 // to clear consent decisions and force re-prompting.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
 | where FileName =~ "tccutil"
 | where ProcessCommandLine has "reset"
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName,
-    InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FolderPath, SHA1
 | extend
     Severity = "High",
     ThreatType = "Permission Manipulation",
@@ -208,6 +217,7 @@ DeviceProcessEvents
 // ============================================================
 // Purpose: Detect access to NoteStore.sqlite targeted by AMOS
 // for harvesting passwords and sensitive data stored in Apple Notes.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -215,8 +225,9 @@ DeviceFileEvents
 | where ActionType in ("FileRead", "FileAccessed")
 | where FileName =~ "NoteStore.sqlite" or FolderPath has "group.com.apple.notes"
 | where InitiatingProcessFileName !in~ ("Notes", "mds", "mds_stores", "mdworker", "Spotlight", "backupd")
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    FolderPath, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "High",
     ThreatType = "Data Theft",
@@ -233,6 +244,7 @@ DeviceFileEvents
 // ============================================================
 // Purpose: Detect creation of exfiltration staging archives (out.zip pattern)
 // used by AMOS to bundle stolen data before exfiltration.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -242,8 +254,9 @@ DeviceFileEvents
     or (FileName endswith ".zip" and FolderPath has_any ("/tmp/", "/var/tmp/", "/Users/"))
 | where FileSizeBytes > 1048576  // > 1MB
 | where InitiatingProcessFileName !in~ ("Finder", "Archive Utility", "zip", "tar", "ditto")
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    FolderPath, FileSizeBytes, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, FileSizeBytes, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Data Staging",
@@ -292,6 +305,7 @@ DeviceNetworkEvents
 // ============================================================
 // Purpose: Detect .local-UUID directories with pw.dat files used
 // by Cuckoo Stealer to cache phished credentials.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -299,8 +313,9 @@ DeviceFileEvents
 | where ActionType == "FileCreated"
 | where (FolderPath matches regex @"\.local-[0-9a-f]{8}-" and FileName =~ "pw.dat")
     or (FileName =~ "pw.dat" and FolderPath has ".local-")
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    FolderPath, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, InitiatingProcessFileName, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Credential Caching",
@@ -322,18 +337,18 @@ DeviceFileEvents
 let OsascriptPhishing = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where FileName =~ "osascript" and ProcessCommandLine has "hidden answer"
-| distinct DeviceName, AccountName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName, InitiatingProcessAccountName;
 let KeychainAccess = DeviceProcessEvents
 | where TimeGenerated > ago(2h)
 | where FileName =~ "security" and ProcessCommandLine has_any ("list-keychains", "find-generic-password", "dump-keychain")
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 let BrowserAccess = DeviceFileEvents
 | where TimeGenerated > ago(2h)
 | where FolderPath has_any ("Login Data", "Cookies.binarycookies", "key4.db")
-| distinct DeviceName, AccountName;
+| distinct DeviceName, InitiatingProcessAccountName;
 OsascriptPhishing
-| join kind=inner (KeychainAccess) on DeviceName, AccountName
-| join kind=inner (BrowserAccess) on DeviceName, AccountName
+| join kind=inner (KeychainAccess) on DeviceName, InitiatingProcessAccountName
+| join kind=inner (BrowserAccess) on DeviceName, InitiatingProcessAccountName
 | extend
     Severity = "Critical",
     ThreatType = "Infostealer Full Chain",
@@ -350,6 +365,7 @@ OsascriptPhishing
 // ============================================================
 // Purpose: Detect dscl reconnaissance used by stealers to enumerate
 // local user accounts for credential targeting.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceProcessEvents
@@ -357,8 +373,9 @@ DeviceProcessEvents
 | where FileName =~ "dscl"
 | where ProcessCommandLine has_any ("-list /Users", "list /Users", "-read /Users")
 | where InitiatingProcessFileName !in~ ("loginwindow", "SecurityAgent", "opendirectoryd", "DirectoryService")
-| project TimeGenerated, DeviceName, AccountName, FileName,
-    ProcessCommandLine, InitiatingProcessFileName
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FolderPath, SHA1
 | extend
     Severity = "Medium",
     ThreatType = "Account Enumeration",
@@ -376,6 +393,7 @@ DeviceProcessEvents
 // Purpose: Detect direct file reads of keychain database files,
 // which bypasses the security command and indicates Chainbreaker
 // or similar direct-parsing tools.
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 DeviceFileEvents
@@ -391,8 +409,9 @@ DeviceFileEvents
     "Safari", "Google Chrome", "Brave Browser", "Microsoft Edge",
     "SystemUIServer", "Keychain Access", "secd"
 )
-| project TimeGenerated, DeviceName, AccountName,
-    FolderPath, InitiatingProcessFileName, InitiatingProcessCommandLine
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FolderPath,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessFolderPath,
+    InitiatingProcessParentFileName, FileName, SHA1
 | extend
     Severity = "Critical",
     ThreatType = "Credential Dumping",

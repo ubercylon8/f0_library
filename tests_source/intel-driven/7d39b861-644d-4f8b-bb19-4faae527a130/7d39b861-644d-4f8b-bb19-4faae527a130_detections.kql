@@ -36,6 +36,7 @@
 // False Positives: IIS deployment, SharePoint page updates,
 //                  legitimate CMS publishing
 // Threshold: Any single occurrence warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -53,9 +54,9 @@ DeviceFileEvents
     ThreatType = "Webshell Deployment",
     MitreAttack = "T1505.003",
     ThreatActor = "Agrius / Pink Sandstorm"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath, SHA256,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, ThreatActor
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, FileName, FolderPath, SHA256,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    ThreatActor, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // QUERY 2: Webshell Content Patterns in File Writes (T1505.003)
@@ -64,6 +65,7 @@ DeviceFileEvents
 //          regardless of filename
 // False Positives: Legitimate ASP.NET development on servers
 // Threshold: Alert on any match outside development environments
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
@@ -78,8 +80,9 @@ DeviceFileEvents
     Severity = "High",
     ThreatType = "Potential Webshell Content",
     MitreAttack = "T1505.003"
-| project TimeGenerated, DeviceName, AccountName, FileName, FolderPath,
-    InitiatingProcessFileName, Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName, FileName,
+    FolderPath, InitiatingProcessFileName, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // QUERY 3: Suspicious Windows Service Creation via sc.exe (T1543.003)
@@ -88,6 +91,7 @@ DeviceFileEvents
 //          commonly used for persistence by APTs
 // False Positives: Legitimate software installers, IT admin scripts
 // Threshold: Any service creation from suspicious paths
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -110,10 +114,10 @@ DeviceProcessEvents
     Severity = "High",
     ThreatType = "Suspicious Service Persistence",
     MitreAttack = "T1543.003"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    ServiceName, BinPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, ServiceName,
+    BinPath, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath,
+    SHA1
 
 // ============================================================
 // QUERY 4: Kernel Driver Service Installation (T1562.001)
@@ -123,6 +127,7 @@ DeviceProcessEvents
 //          for EDR bypass (BYOVD attacks)
 // False Positives: Legitimate driver installations via admin tools
 // Threshold: Any kernel service creation outside standard paths
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -141,10 +146,10 @@ DeviceProcessEvents
     Severity = "Critical",
     ThreatType = "Kernel Driver Loading (BYOVD)",
     MitreAttack = "T1562.001"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    DriverName, DriverPath,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, DriverName,
+    DriverPath, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType,
+    MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath,
+    SHA1
 
 // ============================================================
 // QUERY 5: EDR/AV Service Tampering via sc.exe (T1562.001)
@@ -154,6 +159,7 @@ DeviceProcessEvents
 // False Positives: Legitimate IT maintenance (rare, should be
 //                  change-managed)
 // Threshold: Any single attempt is critical
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -190,10 +196,10 @@ DeviceProcessEvents
     ThreatType = "EDR/AV Service Tampering",
     MitreAttack = "T1562.001",
     ThreatActor = "Agrius / Pink Sandstorm"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    TargetService, TamperAction,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack, ThreatActor
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, TargetService,
+    TamperAction, InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType,
+    MitreAttack, ThreatActor, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 // ============================================================
 // QUERY 6: GMER Driver Deployment (T1562.001)
@@ -202,6 +208,7 @@ DeviceProcessEvents
 //          drivers abused by threat actors for BYOVD attacks
 // False Positives: IT admins running GMER for legitimate purposes
 // Threshold: Any detection warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 union DeviceFileEvents, DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -216,9 +223,9 @@ union DeviceFileEvents, DeviceProcessEvents
     Severity = "Critical",
     ThreatType = "Vulnerable Driver Deployment (BYOVD)",
     MitreAttack = "T1562.001"
-| project TimeGenerated, DeviceName, AccountName, ActionType, FileName,
-    FolderPath, ProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ActionType, FileName, FolderPath,
+    ProcessCommandLine, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // QUERY 7: Mass File Overwrite - Wiper Behavior (T1485)
@@ -228,18 +235,19 @@ union DeviceFileEvents, DeviceProcessEvents
 // False Positives: Disk cleanup tools, backup software,
 //                  defragmentation, batch file operations
 // Threshold: >20 files modified in <2 minutes by single process
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where ActionType in ("FileModified", "FileDeleted")
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     FileCount = count(),
     FileTypes = make_set(tostring(split(FileName, ".")[-1])),
     ActionTypes = make_set(ActionType),
     UniqueDirectories = dcount(FolderPath),
     FirstOperation = min(TimeGenerated),
     LastOperation = max(TimeGenerated)
-    by DeviceName, InitiatingProcessFileName, AccountName, bin(TimeGenerated, 2m)
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(TimeGenerated, 2m)
 | where FileCount > 20
 | extend OperationDurationSec = datetime_diff("second", LastOperation, FirstOperation)
 | extend OperationRate = iff(OperationDurationSec > 0,
@@ -249,9 +257,10 @@ DeviceFileEvents
     Severity = "Critical",
     ThreatType = "Mass File Destruction (Wiper Activity)",
     MitreAttack = "T1485"
-| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName,
-    FileCount, UniqueDirectories, OperationRate, FileTypes, ActionTypes,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, InitiatingProcessAccountName,
+    InitiatingProcessFileName, FileCount, UniqueDirectories, OperationRate, FileTypes, ActionTypes,
+    Severity, ThreatType, MitreAttack, InitiatingProcessFolderPath, InitiatingProcessParentFileName,
+    FileName, FolderPath, SHA1
 
 // ============================================================
 // QUERY 8: Multi-Pass File Overwrite Pattern (T1485)
@@ -261,11 +270,12 @@ DeviceFileEvents
 //          of secure wipe algorithms (Gutmann, DoD 5220.22-M, BFG)
 // False Positives: Database transaction logs, swap files
 // Threshold: Same file modified 3+ times within 30 seconds
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceFileEvents
 | where TimeGenerated > ago(1h)
 | where ActionType == "FileModified"
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1),
     ModificationCount = count(),
     FirstMod = min(TimeGenerated),
     LastMod = max(TimeGenerated)
@@ -277,9 +287,9 @@ DeviceFileEvents
     Severity = "Critical",
     ThreatType = "Multi-Pass Secure Wipe Pattern",
     MitreAttack = "T1485"
-| project DeviceName, FileName, FolderPath, InitiatingProcessFileName,
-    ModificationCount, DurationSec,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath,
+    InitiatingProcessFileName, ModificationCount, DurationSec, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, SHA1
 
 // ============================================================
 // QUERY 9: Event Log Clearing via wevtutil (T1070.001)
@@ -289,6 +299,7 @@ DeviceFileEvents
 // False Positives: Scheduled log maintenance (should be rare and
 //                  change-managed in enterprise environments)
 // Threshold: Any event log clearing is suspicious
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -299,10 +310,9 @@ DeviceProcessEvents
     Severity = "Critical",
     ThreatType = "Event Log Clearing (Anti-Forensics)",
     MitreAttack = "T1070.001"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    TargetLog,
-    InitiatingProcessFileName, InitiatingProcessCommandLine,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine, TargetLog,
+    InitiatingProcessFileName, InitiatingProcessCommandLine, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // QUERY 10: Self-Deleting Batch Script with Ping Delay (T1070.001)
@@ -312,6 +322,7 @@ DeviceProcessEvents
 //          also common across many APT groups
 // False Positives: Some legacy installer cleanup scripts
 // Threshold: Any match warrants investigation
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -328,9 +339,9 @@ DeviceProcessEvents
     Severity = "High",
     ThreatType = "Self-Deleting Batch Script (Anti-Forensics)",
     MitreAttack = "T1070.001"
-| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine,
-    InitiatingProcessFileName, InitiatingProcessId,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, ProcessCommandLine,
+    InitiatingProcessFileName, InitiatingProcessId, Severity, ThreatType, MitreAttack,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
 
 // ============================================================
 // QUERY 11: Correlated Agrius Attack Chain (Multi-TTP)
@@ -340,12 +351,13 @@ DeviceProcessEvents
 //          high confidence -- any 3 of 5 TTPs on same device
 // False Positives: Extremely unlikely outside testing
 // Threshold: 3+ correlated indicators = critical alert
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 let WebshellActivity = DeviceFileEvents
 | where TimeGenerated > ago(4h)
 | where ActionType == "FileCreated"
 | where FileName endswith ".aspx" or FileName endswith ".ashx"
-| distinct DeviceName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName;
 let ServiceCreation = DeviceProcessEvents
 | where TimeGenerated > ago(4h)
 | where FileName =~ "sc.exe" and ProcessCommandLine has "create"
@@ -360,11 +372,12 @@ let EDRTampering = DeviceProcessEvents
     "CylanceSvc", "CbDefense", "ekrn", "SepMasterService",
     "CortexXDR", "elastic-endpoint"
   )
-| distinct DeviceName;
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName) by DeviceName;
 let MassFileOps = DeviceFileEvents
 | where TimeGenerated > ago(4h)
 | where ActionType in ("FileModified", "FileDeleted")
-| summarize FileCount = count() by DeviceName
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName),
+    FileCount = count() by DeviceName
 | where FileCount > 20
 | distinct DeviceName;
 let EventLogClearing = DeviceProcessEvents
@@ -374,10 +387,11 @@ let EventLogClearing = DeviceProcessEvents
 // Pattern 1: Webshell + Service + EDR tampering (initial access -> persistence -> evasion)
 WebshellActivity
 | join kind=inner (ServiceCreation) on DeviceName
-| join kind=inner (EDRTampering) on DeviceName
+| join kind=inner (EDRTampering | project DeviceName) on DeviceName
 | extend ThreatScore = 99
 | extend Detection = "Agrius Kill Chain: Webshell + Service Persistence + EDR Tampering"
-| project DeviceName, ThreatScore, Detection
+| project Timestamp, DeviceId, ReportId, DeviceName, ThreatScore, Detection,
+    InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName
 | union (
     // Pattern 2: Webshell + Wiper + Log clearing (full destructive chain)
     WebshellActivity
@@ -385,8 +399,8 @@ WebshellActivity
     | join kind=inner (EventLogClearing) on DeviceName
     | extend ThreatScore = 99
     | extend Detection = "Agrius Destructive Chain: Webshell + Data Destruction + Anti-Forensics"
-    | project DeviceName, ThreatScore, Detection
-)
+    | project DeviceName, ThreatScore, Detection, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName)
 | union (
     // Pattern 3: EDR tampering + Wiper + Log clearing (defense evasion -> impact)
     EDRTampering
@@ -394,8 +408,8 @@ WebshellActivity
     | join kind=inner (EventLogClearing) on DeviceName
     | extend ThreatScore = 98
     | extend Detection = "Destructive Campaign: EDR Tampering + Data Destruction + Anti-Forensics"
-    | project DeviceName, ThreatScore, Detection
-)
+    | project DeviceName, ThreatScore, Detection, Timestamp, DeviceId, ReportId,
+        InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName)
 
 // ============================================================
 // QUERY 12: Rapid Sequential Destructive Operations (Multi-TTP)
@@ -405,6 +419,7 @@ WebshellActivity
 //          log clearing within a short time window
 // False Positives: Very unlikely in production
 // Threshold: 3+ destructive event types within 30 minutes
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 DeviceProcessEvents
 | where TimeGenerated > ago(1h)
@@ -419,7 +434,7 @@ DeviceProcessEvents
     FileName =~ "cmd.exe", "Self_Deletion",
     "Other"
   )
-| summarize
+| summarize arg_max(Timestamp, ReportId, DeviceId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1),
     EventCategories = make_set(EventCategory),
     TotalEvents = count(),
     FirstEvent = min(TimeGenerated),
@@ -431,6 +446,6 @@ DeviceProcessEvents
     Severity = "Critical",
     ThreatType = "Rapid Sequential Destructive Operations",
     MitreAttack = "T1562.001,T1070.001,T1485"
-| project TimeGenerated, DeviceName, AccountName,
-    EventCategories, TotalEvents, CommandLines,
-    Severity, ThreatType, MitreAttack
+| project Timestamp, DeviceId, ReportId, DeviceName, AccountName, EventCategories, TotalEvents,
+    CommandLines, Severity, ThreatType, MitreAttack, InitiatingProcessFileName,
+    InitiatingProcessFolderPath, InitiatingProcessParentFileName, FileName, FolderPath, SHA1
