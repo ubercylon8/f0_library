@@ -81,7 +81,7 @@ These queries are turned into Microsoft Defender XDR **custom detection rules** 
 // Purpose: <what this detects>
 // False Positives: <expected false positive sources>
 // Threshold: <recommended threshold values>
-// Entity mapping: Device=DeviceId; Process=<column>; File=<column>
+// Entity mapping: Device: DeviceId=DeviceId; File: Name=InitiatingProcessFileName; File: Name=InitiatingProcessParentFileName
 // ============================================================
 
 <query-body>
@@ -109,7 +109,17 @@ These queries are turned into Microsoft Defender XDR **custom detection rules** 
 **Rules for these columns:**
 - **Use `Timestamp` on Defender XDR tables**, not `TimeGenerated`: it is the tables' own column in advanced hunting and is also present in a Sentinel workspace's `Device*` tables.
 - **Aggregations keep them.** A `summarize` drops every column it does not name, so carry them from the latest event: `| summarize arg_max(Timestamp, ReportId, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessParentFileName), EventCount = count() by DeviceId, DeviceName`. In a `join`, keep them from the side whose event the alert is about.
-- **The `// Entity mapping:` line** says which columns to map in the rule wizard (Alert settings, Entity mapping): Impacted assets `Device=DeviceId` (and `User=AccountSid` when the query has it); Related evidence `Process` / `File` = the columns holding the program that performs the behaviour and its parent. When the behaviour runs through a Windows binary or a dropped tool, name the initiating process and `InitiatingProcessParentFileName`, so the evidence reaches the program that started it.
+- **The `// Entity mapping:` line** says what to map in the rule wizard (Alert settings, Entity mapping), as `Entity: Identifier=Column` pairs. Each identifier takes the column of the same kind; a mismatch (a `DeviceId` identifier fed `DeviceName`, an `AadUserId` fed `AccountSid`) gives Defender nothing to match:
+
+  | Entity | Identifier | Column |
+  |--------|------------|--------|
+  | Device (Impacted assets) | `DeviceId` | `DeviceId` |
+  | User (Impacted assets, only when projected) | `Sid` | `AccountSid` (or `InitiatingProcessAccountSid`) |
+  | File (Related evidence) | `Name` | `InitiatingProcessFileName` |
+  | File (Related evidence, second) | `Name` | `InitiatingProcessParentFileName` |
+  | Process (Related evidence, optional) | `CommandLine` | `InitiatingProcessCommandLine` (add it to the `project`) |
+
+  The two File entries name the program that performs the behaviour and its parent: when the behaviour runs through a Windows binary or a dropped tool, the parent is the program that started it. Mapping the same entity type twice is a preview feature in Defender; when it is not available, keep the File entry for `InitiatingProcessParentFileName`.
 - **These columns record, they never filter.** They must not appear in a `where`. Projecting `InitiatingProcessParentFileName` records who started the process; the technique-focused principle (no test paths, binary names or UUIDs in the detection logic) is unchanged.
 - **Prefer queries that can run as Continuous (NRT):** one table, no `join`, `union` or `externaldata`. The comment header stays above the query in the file; whoever creates the rule pastes the query body without comment lines, which NRT refuses. Correlation queries that need a `join` run on a schedule instead.
 
